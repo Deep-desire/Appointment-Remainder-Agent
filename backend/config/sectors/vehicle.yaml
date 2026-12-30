@@ -1,0 +1,97 @@
+# Seeded from the mock-up. Business name, place and FAQ answers are SAMPLES: replace them
+# before real calls. The Hindi is a draft that a Hindi speaker still has to review.
+sector: vehicle
+label: Vehicle service
+about: Car and bike servicing, repairs and pickup
+person: customer
+staff_label: Service advisor
+health: false
+business: AutoPoint Service Centre
+place: AutoPoint workshop, Ring Road
+at_home: false
+lead_hours: 24
+booking_hours:
+- 9
+- 18
+open_days: &id001
+- mon
+- tue
+- wed
+- thu
+- fri
+- sat
+calling_hours:
+- 10
+- 19
+calling_days: *id001
+retries:
+  max: 3
+  wait_minutes: 60
+identity_check: true
+languages:
+- hi-IN
+- en-IN
+scripts:
+  greeting:
+    en: Hello, this is {agent} calling from {business}. Am I speaking with {name}?
+    hi: नमस्ते, {business} की ओर से {agent} का फ़ोन है। क्या मेरी बात {name} जी से हो रही है?
+  reminder:
+    en: Your vehicle is booked for {service} on {date} at {time}. Will you be bringing it in?
+    hi: '{date} को {time} पर आपकी गाड़ी की {service} बुक है। क्या आप गाड़ी लेकर आएँगे?'
+  confirmed:
+    en: Thank you, your slot is confirmed for {date} at {time}. {prep}
+    hi: धन्यवाद, {date} को {time} का आपका स्लॉट पक्का हो गया है। {prep}
+  reschedule:
+    en: No problem, I can move it. I have {slots}. Which one suits you?
+    hi: कोई बात नहीं, समय बदला जा सकता है। मेरे पास {slots} खाली है। आपके लिए कौन सा समय ठीक रहेगा?
+  rescheduled:
+    en: Done. Your {service} is now on {date} at {time}. {prep}
+    hi: हो गया। आपकी {service} अब {date} को {time} पर है। {prep}
+  cancel:
+    en: I can cancel it for you. May I note the reason? You can also say "keep it" if you change your
+      mind.
+    hi: यह रद्द किया जा सकता है। क्या आप कारण बताना चाहेंगे? अगर मन बदल जाए तो "रहने दीजिए" भी कह सकते
+      हैं।
+  cancelled:
+    en: Your {service} on {date} is cancelled. You can book again whenever you are ready.
+    hi: '{date} की आपकी {service} रद्द कर दी गई है। जब चाहें, दोबारा बुक कर सकते हैं।'
+  unknown:
+    en: I do not have that information. I will ask the team to call you back with the answer.
+    hi: यह जानकारी अभी मेरे पास नहीं है। हमारी टीम आपको फ़ोन करके बताएगी।
+  closing:
+    en: Thank you for your time. Goodbye.
+    hi: समय देने के लिए धन्यवाद। नमस्कार।
+services:
+- name: Periodic service
+  minutes: 60
+  prep:
+    en: Please remove valuables from the vehicle and bring your service book.
+    hi: कृपया गाड़ी से कीमती सामान निकाल लें और सर्विस बुक साथ लाएँ।
+- name: Oil change
+  minutes: 30
+  prep:
+    en: Please bring the vehicle with at least a quarter tank of fuel.
+    hi: कृपया गाड़ी में कम से कम एक चौथाई टंकी ईंधन के साथ लाएँ।
+- name: Brake inspection
+  minutes: 60
+  prep:
+    en: Please tell the advisor if you hear any noise when braking.
+    hi: ब्रेक लगाते समय कोई आवाज़ आती हो तो एडवाइज़र को बताएँ।
+- name: AC service
+  minutes: 60
+  prep:
+    en: Please note when the cooling problem started.
+    hi: कृपया नोट कर लें कि कूलिंग की दिक्कत कब शुरू हुई।
+faqs:
+- question: Can you pick up the vehicle from my home?
+  answer: Yes, pickup and drop is available within 10 kilometres. The advisor will share the charge.
+- question: How long will the service take?
+  answer: A periodic service usually takes 3 to 4 hours. We message you when the vehicle is ready.
+- question: How much will the service cost?
+  answer: You get a written estimate before any work starts. Nothing extra is done without your approval.
+- question: What documents should I bring?
+  answer: Please bring the registration certificate, insurance copy and service book.
+- question: Can I wait at the workshop?
+  answer: Yes, there is a lounge with Wi-Fi and coffee.
+- question: Do you give a replacement vehicle?
+  answer: Replacement vehicles are not available at present.

@@ -1,0 +1,99 @@
+"""What the routes share: the data layer, idempotency keys and error messages."""
+
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from typing import Annotated, Protocol
+
+from fastapi import FastAPI, Header, HTTPException, Request
+from fastapi.responses import JSONResponse
+
+from app.core.config import Settings
+from app.core.sector_config import load_sectors
+from app.domain.appointments import Appointment
+from app.domain.booking import BookingError, BookingService
+from app.domain.optout import OptOutRegistry
+from app.domain.outcomes import OutcomeError, team_reason
+from app.domain.sectors import SectorConfig
+from app.domain.storage import Conflict, SlotTaken
+from app.repositories.cosmos import open_cosmos
+from app.repositories.memory import MemoryStore
+from app.schemas.api import AppointmentView, HistoryEntry
+from app.workers.sync import CalendarSync, NotReady, SyncStore
+
+IdempotencyKey = Annotated[str, Header(alias="Idempotency-Key", min_length=4, max_length=100)]
+
+
+class AppStore(SyncStore, OptOutRegistry, Protocol):
+    """What the API needs from storage."""
+
+    async def list_appointments(self, sector: str) -> list[Appointment]: ...
+
+    async def check(self) -> None: ...
+
+    async def close(self) -> None: ...
+
+
+@dataclass
+class Data:
+    store: AppStore
+    bookings: BookingService
+    sectors: dict[str, SectorConfig]
+    calendar: CalendarSync
+
+    def sector(self, name: str) -> SectorConfig:
+        if name not in self.sectors:
+            raise HTTPException(404, "There is no such sector.")
+        return self.sectors[name]
+
+    async def view(self, item: Appointment) -> AppointmentView:
+        customer = await self.store.get_customer(item.customer_id)
+        if customer is None:
+            raise HTTPException(500, "A booking has lost its customer record.")
+        rules = self.sector(item.sector).rules().calls
+        return AppointmentView(
+            id=item.id,
+            sector=item.sector,
+            name=customer.name,
+            phone=customer.phone,
+            email=customer.email,
+            service=item.service,
+            staff=item.staff_name,
+            start_utc=item.start_utc,
+            time_zone=item.time_zone,
+            minutes=item.minutes,
+            status=item.status,
+            source=item.source,
+            next_call_at_utc=item.next_call_at_utc,
+            team_reason=team_reason(item, customer, rules, datetime.now(UTC)),
+            phone_is_wrong=customer.phone_is_wrong,
+            opted_out=bool(customer.phone) and await self.store.is_opted_out(customer.phone or ""),
+            history=[HistoryEntry(**entry.model_dump()) for entry in item.history],
+        )
+
+
+def build_data(settings: Settings) -> Data:
+    sectors = load_sectors()
+    store: AppStore = open_cosmos(settings) if settings.uses_cosmos else MemoryStore()
+    bookings = BookingService(store, store, rules_for=lambda name: sectors[name].rules())
+    calendar = CalendarSync(settings, store, bookings, sectors)
+    return Data(store, bookings, sectors, calendar)
+
+
+def get_data(request: Request) -> Data:
+    data: Data = request.app.state.data
+    return data
+
+
+def add_error_handlers(app: FastAPI) -> None:
+    def handler(status: int, message: str | None = None):  # type: ignore[no-untyped-def]
+        async def handle(request: Request, error: Exception) -> JSONResponse:
+            return JSONResponse({"detail": message or str(error)}, status)
+
+        return handle
+
+    taken = "That staff member is already booked then."
+    app.add_exception_handler(SlotTaken, handler(409, taken))
+    app.add_exception_handler(Conflict, handler(409, "This booking just changed. Try again."))
+    app.add_exception_handler(BookingError, handler(422))
+    app.add_exception_handler(NotReady, handler(409))
+    app.add_exception_handler(OutcomeError, handler(422))

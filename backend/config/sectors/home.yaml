@@ -1,0 +1,98 @@
+# Seeded from the mock-up. Business name, place and FAQ answers are SAMPLES: replace them
+# before real calls. The Hindi is a draft that a Hindi speaker still has to review.
+sector: home
+label: Home services
+about: Cleaning, repairs and beauty at the customer's home
+person: customer
+staff_label: Professional
+health: false
+business: UrbanFix Home Services
+place: Customer address
+at_home: true
+lead_hours: 4
+booking_hours:
+- 8
+- 20
+open_days: &id001
+- mon
+- tue
+- wed
+- thu
+- fri
+- sat
+calling_hours:
+- 10
+- 19
+calling_days: *id001
+retries:
+  max: 3
+  wait_minutes: 60
+identity_check: true
+languages:
+- hi-IN
+- en-IN
+scripts:
+  greeting:
+    en: Hello, this is {agent} from {business}. Am I speaking with {name}?
+    hi: नमस्ते, {business} की ओर से {agent} का फ़ोन है। क्या मेरी बात {name} जी से हो रही है?
+  reminder:
+    en: '{staff} will visit you for {service} on {date} at {time}. Will someone be at home?'
+    hi: '{date} को {time} पर {service} के लिए {staff} आपके घर आने वाले हैं। क्या घर पर कोई रहेगा?'
+  confirmed:
+    en: Thank you, the visit is confirmed for {date} at {time}. {prep}
+    hi: धन्यवाद, {date} को {time} की विज़िट पक्की हो गई है। {prep}
+  reschedule:
+    en: No problem, I can move it. I have {slots}. Which one suits you?
+    hi: कोई बात नहीं, समय बदला जा सकता है। मेरे पास {slots} खाली है। आपके लिए कौन सा समय ठीक रहेगा?
+  rescheduled:
+    en: Done. Your {service} is now on {date} at {time}. {prep}
+    hi: हो गया। आपकी {service} अब {date} को {time} पर है। {prep}
+  cancel:
+    en: I can cancel the visit. May I note the reason? You can also say "keep it" if you change your mind.
+    hi: यह विज़िट रद्द की जा सकती है। क्या आप कारण बताना चाहेंगे? अगर मन बदल जाए तो "रहने दीजिए" भी कह
+      सकते हैं।
+  cancelled:
+    en: Your {service} on {date} is cancelled. You can book again whenever you are ready.
+    hi: '{date} की आपकी {service} रद्द कर दी गई है। जब चाहें, दोबारा बुक कर सकते हैं।'
+  unknown:
+    en: I do not have that information. I will ask the team to call you back with the answer.
+    hi: यह जानकारी अभी मेरे पास नहीं है। हमारी टीम आपको फ़ोन करके बताएगी।
+  closing:
+    en: Thank you for your time. Goodbye.
+    hi: समय देने के लिए धन्यवाद। नमस्कार।
+services:
+- name: Deep home cleaning
+  minutes: 120
+  prep:
+    en: Please keep a water connection and a power socket ready.
+    hi: कृपया पानी का कनेक्शन और बिजली का सॉकेट तैयार रखें।
+- name: AC repair
+  minutes: 60
+  prep:
+    en: Please keep the area under the AC clear.
+    hi: कृपया AC के नीचे की जगह खाली रखें।
+- name: Plumbing visit
+  minutes: 60
+  prep:
+    en: Please show the professional where the main water valve is.
+    hi: कृपया प्रोफ़ेशनल को दिखा दें कि पानी का मेन वाल्व कहाँ है।
+- name: Salon at home
+  minutes: 60
+  prep:
+    en: Please keep a well-lit space with a chair ready.
+    hi: कृपया अच्छी रोशनी वाली जगह और एक कुर्सी तैयार रखें।
+faqs:
+- question: Is the professional verified?
+  answer: Yes, every professional has passed an ID and background check. They will show their ID at the
+    door.
+- question: How do I pay?
+  answer: You can pay online or by UPI after the work is finished.
+- question: Do you charge for cancellation?
+  answer: There is no charge if you cancel more than 3 hours before the visit. Later than that, 100 rupees
+    applies.
+- question: Do they bring their own tools and material?
+  answer: Yes, they bring tools and standard material. Spare parts are charged separately.
+- question: Is there a warranty on repairs?
+  answer: Yes, repairs have a 30 day warranty.
+- question: Can I change my address?
+  answer: Please tell our team the new address. They will check that a professional is available there.

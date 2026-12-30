@@ -1,0 +1,98 @@
+# Seeded from the mock-up. Business name, place and FAQ answers are SAMPLES: replace them
+# before real calls. The Hindi is a draft that a Hindi speaker still has to review.
+sector: lab
+label: Diagnostic lab
+about: Blood tests, scans and home sample collection
+person: patient
+staff_label: Technician
+health: true
+business: TrueTest Diagnostics
+place: TrueTest collection centre, Station Road
+at_home: false
+lead_hours: 24
+booking_hours:
+- 7
+- 17
+open_days: &id001
+- mon
+- tue
+- wed
+- thu
+- fri
+- sat
+calling_hours:
+- 10
+- 19
+calling_days: *id001
+retries:
+  max: 3
+  wait_minutes: 60
+identity_check: true
+languages:
+- hi-IN
+- en-IN
+scripts:
+  greeting:
+    en: Hello, this is {agent} from {business}. Am I speaking with {name}?
+    hi: नमस्ते, {business} की ओर से {agent} का फ़ोन है। क्या मेरी बात {name} जी से हो रही है?
+  reminder:
+    en: You have a {service} booked on {date} at {time}. Will you be able to make it?
+    hi: '{date} को {time} पर आपकी {service} बुक है। क्या आप आ पाएँगे?'
+  confirmed:
+    en: Thank you, your test is confirmed for {date} at {time}. {prep}
+    hi: धन्यवाद, {date} को {time} पर आपका टेस्ट पक्का हो गया है। {prep}
+  reschedule:
+    en: No problem, I can move it. I have {slots}. Which one suits you?
+    hi: कोई बात नहीं, समय बदला जा सकता है। मेरे पास {slots} खाली है। आपके लिए कौन सा समय ठीक रहेगा?
+  rescheduled:
+    en: Done. Your {service} is now on {date} at {time}. {prep}
+    hi: हो गया। आपकी {service} अब {date} को {time} पर है। {prep}
+  cancel:
+    en: I can cancel it for you. May I note the reason? You can also say "keep it" if you change your
+      mind.
+    hi: यह रद्द किया जा सकता है। क्या आप कारण बताना चाहेंगे? अगर मन बदल जाए तो "रहने दीजिए" भी कह सकते
+      हैं।
+  cancelled:
+    en: Your {service} on {date} is cancelled. You can book again whenever you are ready.
+    hi: '{date} की आपकी {service} रद्द कर दी गई है। जब चाहें, दोबारा बुक कर सकते हैं।'
+  unknown:
+    en: I do not have that information. I will ask the team to call you back with the answer.
+    hi: यह जानकारी अभी मेरे पास नहीं है। हमारी टीम आपको फ़ोन करके बताएगी।
+  closing:
+    en: Thank you for your time. Goodbye.
+    hi: समय देने के लिए धन्यवाद। नमस्कार।
+services:
+- name: Fasting blood test
+  minutes: 15
+  prep:
+    en: Please do not eat for 10 hours before the test. Water is fine.
+    hi: कृपया टेस्ट से पहले 10 घंटे तक कुछ न खाएँ। पानी पी सकते हैं।
+- name: Full body check-up
+  minutes: 60
+  prep:
+    en: Please do not eat for 10 hours before the test, and bring a photo ID.
+    hi: कृपया टेस्ट से पहले 10 घंटे तक कुछ न खाएँ और एक फ़ोटो पहचान पत्र साथ लाएँ।
+- name: Ultrasound scan
+  minutes: 30
+  prep:
+    en: Please drink four glasses of water one hour before the scan and do not use the washroom until
+      it is done.
+    hi: कृपया स्कैन से एक घंटा पहले चार गिलास पानी पिएँ और स्कैन होने तक वॉशरूम न जाएँ।
+- name: Home sample collection
+  minutes: 15
+  prep:
+    en: Our technician will come to your address. Please keep your ID ready.
+    hi: हमारे टेक्नीशियन आपके पते पर आएँगे। कृपया अपना पहचान पत्र तैयार रखें।
+faqs:
+- question: When will I get my report?
+  answer: Most reports are ready within 24 hours. We send them to your registered email.
+- question: Can I drink water before a fasting test?
+  answer: Yes, plain water is fine. Please avoid tea, coffee and juice.
+- question: Do I need a prescription?
+  answer: A prescription is needed for scans. Blood tests can be done without one.
+- question: Can you collect the sample at home?
+  answer: Yes, home collection is available from 7 in the morning to 11 in the morning.
+- question: How can I pay?
+  answer: You can pay by UPI, card or cash at the centre, or online before you come.
+- question: Should I stop my medicines?
+  answer: Please ask your doctor before you stop any medicine. We cannot advise on that.

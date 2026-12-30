@@ -1,0 +1,98 @@
+# Seeded from the mock-up. Business name, place and FAQ answers are SAMPLES: replace them
+# before real calls. The Hindi is a draft that a Hindi speaker still has to review.
+sector: dental
+label: Dental clinic
+about: Check-ups, cleaning and treatments
+person: patient
+staff_label: Dentist
+health: true
+business: BrightSmile Dental Clinic
+place: 2nd floor, Sunrise Plaza
+at_home: false
+lead_hours: 24
+booking_hours:
+- 10
+- 19
+open_days: &id001
+- mon
+- tue
+- wed
+- thu
+- fri
+- sat
+calling_hours:
+- 10
+- 19
+calling_days: *id001
+retries:
+  max: 3
+  wait_minutes: 60
+identity_check: true
+languages:
+- hi-IN
+- en-IN
+scripts:
+  greeting:
+    en: Hello, this is {agent} from {business}. Am I speaking with {name}?
+    hi: नमस्ते, {business} की ओर से {agent} का फ़ोन है। क्या मेरी बात {name} जी से हो रही है?
+  reminder:
+    en: Your {service} with {staff} is booked for {date} at {time}. Can I confirm that you are coming?
+    hi: '{date} को {time} पर {staff} के साथ आपकी {service} बुक है। क्या आपका आना पक्का समझें?'
+  confirmed:
+    en: Lovely, you are confirmed for {date} at {time}. {prep}
+    hi: बहुत अच्छा, {date} को {time} पर आपका अपॉइंटमेंट पक्का है। {prep}
+  reschedule:
+    en: No problem, I can move it. I have {slots}. Which one suits you?
+    hi: कोई बात नहीं, समय बदला जा सकता है। मेरे पास {slots} खाली है। आपके लिए कौन सा समय ठीक रहेगा?
+  rescheduled:
+    en: Done. Your {service} is now on {date} at {time}. {prep}
+    hi: हो गया। आपकी {service} अब {date} को {time} पर है। {prep}
+  cancel:
+    en: I can cancel it for you. May I note the reason? You can also say "keep it" if you change your
+      mind.
+    hi: यह रद्द किया जा सकता है। क्या आप कारण बताना चाहेंगे? अगर मन बदल जाए तो "रहने दीजिए" भी कह सकते
+      हैं।
+  cancelled:
+    en: Your {service} on {date} is cancelled. You can book again whenever you are ready.
+    hi: '{date} की आपकी {service} रद्द कर दी गई है। जब चाहें, दोबारा बुक कर सकते हैं।'
+  unknown:
+    en: I do not have that information. I will ask the team to call you back with the answer.
+    hi: यह जानकारी अभी मेरे पास नहीं है। हमारी टीम आपको फ़ोन करके बताएगी।
+  closing:
+    en: Thank you for your time. Goodbye.
+    hi: समय देने के लिए धन्यवाद। नमस्कार।
+services:
+- name: Dental check-up
+  minutes: 30
+  prep:
+    en: Please brush before you come and bring any earlier X-rays.
+    hi: कृपया आने से पहले ब्रश करें और पुराने एक्स-रे हों तो साथ लाएँ।
+- name: Teeth cleaning
+  minutes: 30
+  prep:
+    en: Please tell the dentist if your gums bleed or feel sore.
+    hi: अगर मसूड़ों से खून आता हो या दर्द हो, तो डेंटिस्ट को ज़रूर बताएँ।
+- name: Root canal sitting
+  minutes: 60
+  prep:
+    en: Please eat a light meal before you come.
+    hi: कृपया आने से पहले हल्का खाना खा लें।
+- name: Braces adjustment
+  minutes: 30
+  prep:
+    en: Please bring your retainer or aligners with you.
+    hi: कृपया अपने रिटेनर या अलाइनर साथ लाएँ।
+faqs:
+- question: Will the treatment hurt?
+  answer: The dentist uses a numbing injection where it is needed. Please tell them if you feel worried
+    and they will go slowly.
+- question: Can I eat before my appointment?
+  answer: Yes, a light meal is fine. Please brush your teeth afterwards.
+- question: How much does cleaning cost?
+  answer: Cleaning starts at 1,200 rupees. The dentist will confirm the price after a check-up.
+- question: Is parking available?
+  answer: Yes, there is free parking behind Sunrise Plaza for clinic visitors.
+- question: Do you treat children?
+  answer: Yes, we treat children from the age of three. A parent must be present.
+- question: Can I pay by UPI or card?
+  answer: Yes, we accept UPI, cards and cash.

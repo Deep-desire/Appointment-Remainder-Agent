@@ -1,0 +1,97 @@
+# Seeded from the mock-up. Business name, place and FAQ answers are SAMPLES: replace them
+# before real calls. The Hindi is a draft that a Hindi speaker still has to review.
+sector: salon
+label: Salon and spa
+about: Hair, skin and spa bookings
+person: customer
+staff_label: Stylist
+health: false
+business: Aura Salon and Spa
+place: Aura Salon, MG Road
+at_home: false
+lead_hours: 4
+booking_hours:
+- 10
+- 20
+open_days: &id001
+- mon
+- tue
+- wed
+- thu
+- fri
+- sat
+calling_hours:
+- 10
+- 19
+calling_days: *id001
+retries:
+  max: 3
+  wait_minutes: 60
+identity_check: true
+languages:
+- hi-IN
+- en-IN
+scripts:
+  greeting:
+    en: Hi, this is {agent} from {business}. Is this {name}?
+    hi: नमस्ते, {business} से {agent} का फ़ोन है। क्या मेरी बात {name} से हो रही है?
+  reminder:
+    en: Your {service} with {staff} is booked for {date} at {time}. Shall I keep it for you?
+    hi: '{date} को {time} पर {staff} के साथ आपकी {service} बुक है। क्या इसे पक्का रखें?'
+  confirmed:
+    en: Great, see you on {date} at {time}. {prep}
+    hi: बढ़िया, {date} को {time} पर मिलते हैं। {prep}
+  reschedule:
+    en: No problem, I can move it. I have {slots}. Which one suits you?
+    hi: कोई बात नहीं, समय बदला जा सकता है। मेरे पास {slots} खाली है। आपके लिए कौन सा समय ठीक रहेगा?
+  rescheduled:
+    en: Done. Your {service} is now on {date} at {time}. {prep}
+    hi: हो गया। आपकी {service} अब {date} को {time} पर है। {prep}
+  cancel:
+    en: I can cancel it for you. May I note the reason? You can also say "keep it" if you change your
+      mind.
+    hi: यह रद्द किया जा सकता है। क्या आप कारण बताना चाहेंगे? अगर मन बदल जाए तो "रहने दीजिए" भी कह सकते
+      हैं।
+  cancelled:
+    en: Your {service} on {date} is cancelled. You can book again whenever you are ready.
+    hi: '{date} की आपकी {service} रद्द कर दी गई है। जब चाहें, दोबारा बुक कर सकते हैं।'
+  unknown:
+    en: I do not have that information. I will ask the team to call you back with the answer.
+    hi: यह जानकारी अभी मेरे पास नहीं है। हमारी टीम आपको फ़ोन करके बताएगी।
+  closing:
+    en: Thank you for your time. Goodbye.
+    hi: समय देने के लिए धन्यवाद। नमस्कार।
+services:
+- name: Haircut and styling
+  minutes: 60
+  prep:
+    en: Please come with dry, untied hair.
+    hi: कृपया सूखे और खुले बालों में आएँ।
+- name: Hair colour
+  minutes: 120
+  prep:
+    en: Please do not wash your hair on the day.
+    hi: कृपया उस दिन बाल न धोएँ।
+- name: Classic facial
+  minutes: 60
+  prep:
+    en: Please avoid waxing or threading the day before.
+    hi: कृपया एक दिन पहले वैक्सिंग या थ्रेडिंग न करवाएँ।
+- name: Bridal trial
+  minutes: 120
+  prep:
+    en: Please bring photos of the look you want.
+    hi: आपको जैसा लुक चाहिए, उसकी तस्वीरें साथ लाएँ।
+faqs:
+- question: Can I change my stylist?
+  answer: Yes, if another stylist is free at that time. The front desk will arrange it when you arrive.
+- question: What if I am late?
+  answer: We hold your place for 15 minutes. After that we may need to move you to the next free time.
+- question: Do you charge for cancellation?
+  answer: There is no charge if you cancel at least 2 hours before your booking.
+- question: How much is a haircut?
+  answer: A haircut and styling starts at 800 rupees.
+- question: Do I need a patch test for colour?
+  answer: Yes, a patch test is needed 48 hours before your first colour with us. It is free.
+- question: Is parking available?
+  answer: Yes, valet parking is available at the entrance.
