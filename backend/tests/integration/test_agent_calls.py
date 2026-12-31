@@ -30,7 +30,13 @@ class RealTelephone(SimulatedTelephony):
 @pytest.fixture
 def client() -> TestClient:
     settings = load_settings(
-        app_env="dev", mock_mode=True, deepgram_api_key="key", allowed_test_numbers=NUMBER
+        app_env="dev",
+        mock_mode=True,
+        deepgram_api_key="key",
+        azure_openai_api_key="azure-key",
+        azure_openai_endpoint="https://ai.example/openai/v1/responses",
+        azure_openai_deployment="my-deployment",
+        allowed_test_numbers=NUMBER,
     )
     return TestClient(create_app(settings))
 

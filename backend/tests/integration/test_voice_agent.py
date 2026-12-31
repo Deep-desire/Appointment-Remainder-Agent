@@ -66,15 +66,27 @@ async def until(check: Any) -> None:
     raise AssertionError("it did not happen")
 
 
+LLM = voice_agent.Model("https://ai.example/openai/v1/chat/completions", "k" * 32, "my-deployment")
+
+
 async def session(**agent: Any) -> tuple[Call, Deepgram, Line, asyncio.Task[None]]:
     call = await Call().start()
     call.talk.agent = AGENT.model_copy(update=agent)
     deepgram, line = Deepgram(), Line()
     running = asyncio.create_task(
-        voice_agent.run_session(deepgram, line, call.talk, audio="phone", tick=0.01)
+        voice_agent.run_session(deepgram, line, call.talk, audio="phone", llm=LLM, tick=0.01)
     )
     await until(lambda: deepgram.messages("Settings"))
     return call, deepgram, line, running
+
+
+async def test_the_agent_thinks_with_our_own_azure_deployment() -> None:
+    _, deepgram, line, running = await session()
+    think = deepgram.messages("Settings")[0]["agent"]["think"]
+    # No temperature: the deployment may accept only its default.
+    assert think["provider"] == {"type": "open_ai", "model": "my-deployment"}
+    assert think["endpoint"] == {"url": LLM.url, "headers": {"api-key": LLM.key}}
+    await stop(line, running)
 
 
 async def stop(line: Line, running: "asyncio.Task[None]") -> None:
@@ -183,8 +195,7 @@ def test_the_telephone_messages_match_each_provider() -> None:
 
 
 async def test_without_barge_in_the_caller_is_not_heard_while_the_agent_speaks() -> None:
-    _, deepgram, line, running = await session(barge_in=False, temperature=0.2)
-    assert deepgram.messages("Settings")[0]["agent"]["think"]["provider"]["temperature"] == 0.2
+    _, deepgram, line, running = await session(barge_in=False)
     deepgram.inbox.put_nowait(b"a" * 8000)  # a second of speech from the agent
     await until(lambda: line.played)
     line.inbox.put_nowait(b"over")
@@ -199,3 +210,10 @@ async def test_typed_words_are_sent_as_the_callers() -> None:
     await until(lambda: deepgram.messages("InjectUserMessage"))
     assert deepgram.messages("InjectUserMessage")[0]["content"] == "yes it is me"
     await stop(line, running)
+
+
+def test_newer_models_are_asked_not_to_reason() -> None:
+    """Without this Azure refuses the request, because the agent has tools."""
+    newer = voice_agent.Model(LLM.url, LLM.key, "gpt-6-luna")
+    assert voice_agent._provider(newer)["reasoning_mode"] == "none"
+    assert "reasoning_mode" not in voice_agent._provider(LLM)

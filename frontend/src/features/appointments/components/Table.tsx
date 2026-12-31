@@ -8,7 +8,7 @@ export function Table({ rows }: { rows: Appointment[] }) {
   const { sector, open } = useWorkspace();
   return (
     <div className="scroll">
-      <table>
+      <table className="stack">
         <thead>
           <tr>
             <th>{capital(sector.person)}</th>
@@ -22,19 +22,23 @@ export function Table({ rows }: { rows: Appointment[] }) {
         <tbody>
           {rows.map((a) => (
             <tr key={a.id}>
-              <td>
+              <td data-label={capital(sector.person)}>
                 <button type="button" className="link" onClick={() => open(a.id)}>
                   {a.name}
                 </button>
                 <small>{phone(a.phone) || <span className="err">Phone missing</span>}</small>
               </td>
-              <td>{a.service}</td>
-              <td>{a.staff ?? <span className="mute">Not assigned</span>}</td>
-              <td>{when(a.start_utc, a.time_zone)}</td>
-              <td>
+              <td data-label={capital(SECTOR_LOOK[sector.sector as SectorId].one)}>{a.service}</td>
+              <td data-label={sector.staff_label}>
+                {a.staff ?? <span className="mute">Not assigned</span>}
+              </td>
+              <td data-label="Date and time">{when(a.start_utc, a.time_zone)}</td>
+              <td data-label="Status">
                 <Pill status={a.status} />
               </td>
-              <td>{a.next_call_at_utc ? when(a.next_call_at_utc, a.time_zone) : "—"}</td>
+              <td data-label="Reminder call">
+                {a.next_call_at_utc ? when(a.next_call_at_utc, a.time_zone) : "—"}
+              </td>
             </tr>
           ))}
         </tbody>

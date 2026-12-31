@@ -10,7 +10,9 @@ class TelephonyError(Exception):
 class TelephonyProvider(Protocol):
     real: bool  # True if a telephone actually rings
 
-    async def dial(self, call_id: str, number: str) -> None: ...
+    async def dial(
+        self, call_id: str, number: str, *, caller_id: str | None = None, ring_seconds: int = 30
+    ) -> None: ...
 
     async def hangup(self, call_id: str) -> None: ...
 
@@ -20,7 +22,9 @@ class SimulatedTelephony:
 
     real = False
 
-    async def dial(self, call_id: str, number: str) -> None:
+    async def dial(
+        self, call_id: str, number: str, *, caller_id: str | None = None, ring_seconds: int = 30
+    ) -> None:
         pass
 
     async def hangup(self, call_id: str) -> None:

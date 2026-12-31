@@ -12,7 +12,6 @@ from app.telephony.base import TelephonyError
 
 logger = logging.getLogger(__name__)
 
-RING_SECONDS = 30
 MAX_CALL_SECONDS = 600
 
 
@@ -31,18 +30,20 @@ class PlivoTelephony:
         self._requests: dict[str, str] = {}  # placed, not yet answered
         self._calls: dict[str, str] = {}  # answered: call ID -> Plivo's CallUUID
 
-    async def dial(self, call_id: str, number: str) -> None:
+    async def dial(
+        self, call_id: str, number: str, *, caller_id: str | None = None, ring_seconds: int = 30
+    ) -> None:
         base = f"{self._public}/webhooks/plivo"
         try:
             # The library is blocking.
             made = await asyncio.to_thread(
                 self._client.calls.create,
-                from_=self._from,
+                from_=caller_id or self._from,
                 to_=number,
                 answer_url=f"{base}/answer/{call_id}",
                 answer_method="POST",
                 hangup_url=f"{base}/hangup/{call_id}",
-                ring_timeout=RING_SECONDS,
+                ring_timeout=ring_seconds,
                 time_limit=MAX_CALL_SECONDS,
                 machine_detection="true",
                 machine_detection_url=f"{base}/machine/{call_id}",

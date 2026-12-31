@@ -1,6 +1,34 @@
 {
   "components": {
     "schemas": {
+      "AccountNumberView": {
+        "properties": {
+          "answer_url": {
+            "title": "Answer Url",
+            "type": "string"
+          },
+          "app": {
+            "title": "App",
+            "type": "string"
+          },
+          "connected": {
+            "title": "Connected",
+            "type": "boolean"
+          },
+          "number": {
+            "title": "Number",
+            "type": "string"
+          }
+        },
+        "required": [
+          "number",
+          "app",
+          "answer_url",
+          "connected"
+        ],
+        "title": "AccountNumberView",
+        "type": "object"
+      },
       "Agent": {
         "additionalProperties": false,
         "properties": {
@@ -101,16 +129,6 @@
             "minimum": 1.0,
             "title": "Max Minutes",
             "type": "integer"
-          },
-          "model": {
-            "default": "gpt-4o-mini",
-            "enum": [
-              "gpt-4o-mini",
-              "gpt-4.1-mini",
-              "gpt-4.1"
-            ],
-            "title": "Model",
-            "type": "string"
           },
           "name": {
             "maxLength": 50,
@@ -215,13 +233,6 @@
             ],
             "title": "Status",
             "type": "string"
-          },
-          "temperature": {
-            "default": 0.4,
-            "maximum": 1.0,
-            "minimum": 0.0,
-            "title": "Temperature",
-            "type": "number"
           },
           "tone": {
             "default": "professional",
@@ -349,16 +360,6 @@
             "title": "Max Minutes",
             "type": "integer"
           },
-          "model": {
-            "default": "gpt-4o-mini",
-            "enum": [
-              "gpt-4o-mini",
-              "gpt-4.1-mini",
-              "gpt-4.1"
-            ],
-            "title": "Model",
-            "type": "string"
-          },
           "name": {
             "maxLength": 50,
             "minLength": 1,
@@ -463,13 +464,6 @@
             "title": "Status",
             "type": "string"
           },
-          "temperature": {
-            "default": 0.4,
-            "maximum": 1.0,
-            "minimum": 0.0,
-            "title": "Temperature",
-            "type": "number"
-          },
           "tone": {
             "default": "professional",
             "enum": [
@@ -536,6 +530,10 @@
             ],
             "title": "Incoming"
           },
+          "model": {
+            "title": "Model",
+            "type": "string"
+          },
           "outgoing": {
             "anyOf": [
               {
@@ -572,7 +570,8 @@
           "voices",
           "presets",
           "capabilities",
-          "ai_help"
+          "ai_help",
+          "model"
         ],
         "title": "AgentList",
         "type": "object"
@@ -1326,6 +1325,19 @@
           "sector"
         ],
         "title": "ConnectCalendar",
+        "type": "object"
+      },
+      "ConnectNumber": {
+        "properties": {
+          "number": {
+            "title": "Number",
+            "type": "string"
+          }
+        },
+        "required": [
+          "number"
+        ],
+        "title": "ConnectNumber",
         "type": "object"
       },
       "Counts": {
@@ -2205,6 +2217,53 @@
         "title": "NewCall",
         "type": "object"
       },
+      "NumberSettings": {
+        "additionalProperties": false,
+        "properties": {
+          "agent": {
+            "default": "",
+            "title": "Agent",
+            "type": "string"
+          },
+          "answer_with_agent": {
+            "default": true,
+            "title": "Answer With Agent",
+            "type": "boolean"
+          },
+          "forward_to": {
+            "default": "",
+            "title": "Forward To",
+            "type": "string"
+          },
+          "label": {
+            "default": "",
+            "maxLength": 40,
+            "title": "Label",
+            "type": "string"
+          },
+          "number": {
+            "title": "Number",
+            "type": "string"
+          },
+          "ring_seconds": {
+            "default": 10,
+            "maximum": 60.0,
+            "minimum": 5.0,
+            "title": "Ring Seconds",
+            "type": "integer"
+          },
+          "sector": {
+            "default": "dental",
+            "title": "Sector",
+            "type": "string"
+          }
+        },
+        "required": [
+          "number"
+        ],
+        "title": "NumberSettings",
+        "type": "object"
+      },
       "Outcome": {
         "enum": [
           "confirmed",
@@ -2219,6 +2278,95 @@
         ],
         "title": "Outcome",
         "type": "string"
+      },
+      "PhoneSettings": {
+        "additionalProperties": false,
+        "properties": {
+          "caller_id": {
+            "default": "",
+            "title": "Caller Id",
+            "type": "string"
+          },
+          "numbers": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/NumberSettings"
+            },
+            "maxItems": 10,
+            "title": "Numbers",
+            "type": "array"
+          },
+          "ring_timeout": {
+            "default": 30,
+            "maximum": 60.0,
+            "minimum": 10.0,
+            "title": "Ring Timeout",
+            "type": "integer"
+          }
+        },
+        "title": "PhoneSettings",
+        "type": "object"
+      },
+      "PhoneView": {
+        "properties": {
+          "account_id": {
+            "title": "Account Id",
+            "type": "string"
+          },
+          "account_ready": {
+            "title": "Account Ready",
+            "type": "boolean"
+          },
+          "env_forward_to": {
+            "title": "Env Forward To",
+            "type": "string"
+          },
+          "env_number": {
+            "title": "Env Number",
+            "type": "string"
+          },
+          "env_sector": {
+            "title": "Env Sector",
+            "type": "string"
+          },
+          "provider": {
+            "enum": [
+              "twilio",
+              "plivo"
+            ],
+            "title": "Provider",
+            "type": "string"
+          },
+          "public_ok": {
+            "title": "Public Ok",
+            "type": "boolean"
+          },
+          "public_url": {
+            "title": "Public Url",
+            "type": "string"
+          },
+          "real_calls": {
+            "title": "Real Calls",
+            "type": "boolean"
+          },
+          "settings": {
+            "$ref": "#/components/schemas/PhoneSettings"
+          }
+        },
+        "required": [
+          "settings",
+          "provider",
+          "account_ready",
+          "account_id",
+          "public_url",
+          "public_ok",
+          "real_calls",
+          "env_number",
+          "env_forward_to",
+          "env_sector"
+        ],
+        "title": "PhoneView",
+        "type": "object"
       },
       "PresetView": {
         "properties": {
@@ -5158,6 +5306,157 @@
         "summary": "Me",
         "tags": [
           "auth"
+        ]
+      }
+    },
+    "/phone": {
+      "get": {
+        "operationId": "getPhone",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhoneView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Phone",
+        "tags": [
+          "phone"
+        ]
+      },
+      "put": {
+        "operationId": "savePhone",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PhoneSettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhoneView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Save Phone",
+        "tags": [
+          "phone"
+        ]
+      }
+    },
+    "/phone/account": {
+      "get": {
+        "description": "The numbers in the Plivo account, and where their calls go now.",
+        "operationId": "phoneAccount",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/AccountNumberView"
+                  },
+                  "title": "Response Phoneaccount",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Account",
+        "tags": [
+          "phone"
+        ]
+      }
+    },
+    "/phone/connect": {
+      "post": {
+        "operationId": "connectNumber",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConnectNumber"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/AccountNumberView"
+                  },
+                  "title": "Response Connectnumber",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Connect",
+        "tags": [
+          "phone"
         ]
       }
     },

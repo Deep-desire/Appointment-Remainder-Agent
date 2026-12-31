@@ -17,6 +17,7 @@ from app.domain.business import AuditEntry, BusinessSettings
 from app.domain.knowledge import Document
 from app.domain.optout import OptOutRegistry
 from app.domain.outcomes import OutcomeError, team_reason
+from app.domain.phone import PhoneSettings
 from app.domain.sectors import SectorConfig
 from app.domain.storage import Conflict, SlotTaken
 from app.repositories.cosmos import open_cosmos
@@ -112,6 +113,9 @@ class Data:
 
     async def agents(self) -> AgentBook:
         return AgentBook(**(await self.store.get_document("agents") or {}))
+
+    async def phone(self) -> PhoneSettings:
+        return PhoneSettings(**(await self.store.get_document("phone") or {}))
 
     async def documents(self, sector: str) -> list[Document]:
         found = [Document(**d) for d in await self.store.list_items("knowledge")]

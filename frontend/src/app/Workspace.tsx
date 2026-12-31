@@ -200,7 +200,7 @@ export function Workspace({ signedIn, onSignOut }: { signedIn: SignedIn; onSignO
             Menu
           </button>
           <label>
-            Sector
+            <span className="barlabel">Sector</span>
             <select value={sectorId} onChange={(e) => setSectorId(e.target.value as SectorId)}>
               {all
                 ?.filter((s) => s.enabled || s.sector === sectorId)

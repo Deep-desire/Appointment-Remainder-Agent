@@ -9,13 +9,15 @@ import json
 import logging
 import time
 from contextlib import AbstractAsyncContextManager
-from typing import Any, Literal, Protocol
+from typing import Any, Literal, NamedTuple, Protocol
 
 from starlette.websockets import WebSocket, WebSocketDisconnect
 from websockets.asyncio.client import connect as open_socket
 from websockets.exceptions import ConnectionClosed, WebSocketException
 
 from app.agent.custom import AgentConversation
+from app.core.azure_openai import chat_request
+from app.core.config import Settings
 
 logger = logging.getLogger(__name__)
 
@@ -35,6 +37,14 @@ _AUDIO: dict[str, dict[str, Any]] = {
     },
 }
 _STILL_THERE = {"en-IN": "Are you still there?", "hi-IN": "क्या आप लाइन पर हैं?"}
+
+
+class Model(NamedTuple):
+    """The chat model that thinks for every agent: our own Azure OpenAI deployment."""
+
+    url: str
+    key: str
+    name: str
 
 
 class VoiceError(Exception):
@@ -66,11 +76,30 @@ class Line(Protocol):
     async def event(self, message: dict[str, Any]) -> None: ...
 
 
+def own_model(settings: Settings) -> Model | None:
+    """The deployment named in .env, or None if it is not filled in."""
+    key = settings.azure_openai_api_key
+    endpoint, deployment = settings.azure_openai_endpoint, settings.azure_openai_deployment
+    if not (key and endpoint and deployment):
+        return None
+    version = settings.azure_openai_api_version or "2024-10-21"
+    url, _ = chat_request(endpoint, deployment, version)
+    return Model(url, key.get_secret_value(), deployment)
+
+
 def connect(api_key: str) -> AbstractAsyncContextManager[Any]:
     return open_socket(URL, additional_headers={"Authorization": f"Token {api_key}"})
 
 
-def settings_message(talk: AgentConversation, audio: Audio) -> dict[str, Any]:
+def _provider(llm: Model) -> dict[str, str]:
+    provider = {"type": "open_ai", "model": llm.name}
+    # These models refuse tools on chat completions unless reasoning is off.
+    if llm.name.startswith(("gpt-5", "gpt-6")):
+        provider["reasoning_mode"] = "none"
+    return provider
+
+
+def settings_message(talk: AgentConversation, audio: Audio, llm: Model) -> dict[str, Any]:
     agent = talk.agent
     speak: dict[str, Any] = {"type": "deepgram", "version": "v2", "model": agent.voice}
     if agent.speed != 1.0:
@@ -83,12 +112,9 @@ def settings_message(talk: AgentConversation, audio: Audio) -> dict[str, Any]:
             # "multi" follows callers who mix Hindi and English.
             "listen": {"provider": {"type": "deepgram", "model": "nova-3", "language": "multi"}},
             "think": {
-                # Run and billed by Deepgram: no further key.
-                "provider": {
-                    "type": "open_ai",
-                    "model": agent.model,
-                    "temperature": agent.temperature,
-                },
+                # Deepgram calls the deployment itself, so it is given the key.
+                "provider": _provider(llm),
+                "endpoint": {"url": llm.url, "headers": {"api-key": llm.key}},
                 "prompt": talk.prompt(),
                 "functions": talk.tools(),
             },
@@ -236,13 +262,14 @@ async def run_session(
     talk: AgentConversation,
     *,
     audio: Audio,
+    llm: Model,
     activity: Any = lambda: None,
     tick: float = 0.5,
 ) -> None:
     """Carry one call until it is over or the caller has gone."""
     try:
         await asyncio.wait_for(_until(socket, "Welcome"), 10)
-        await socket.send(json.dumps(settings_message(talk, audio)))
+        await socket.send(json.dumps(settings_message(talk, audio, llm)))
         await asyncio.wait_for(_until(socket, "SettingsApplied"), 10)
         session = _Session(socket, line, talk, activity, tick)
         tasks = [

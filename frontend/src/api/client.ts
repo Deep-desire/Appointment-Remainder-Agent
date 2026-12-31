@@ -25,6 +25,9 @@ export type Business = Schemas["BusinessSettings"];
 export type BusinessChange = Schemas["BusinessChange"];
 export type Customer = Schemas["Customer"];
 export type Audit = Schemas["AuditEntry"];
+export type PhoneView = Schemas["PhoneView"];
+export type PhoneNumber = Required<Schemas["NumberSettings"]>;
+export type AccountNumber = Schemas["AccountNumberView"];
 export type ImportRow = Schemas["ImportRow"];
 export type SectorChange = Schemas["SectorChange"];
 

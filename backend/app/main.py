@@ -24,6 +24,7 @@ from app.api import (
     content,
     health,
     imports,
+    phone,
     sample_data,
     sectors,
 )
@@ -80,6 +81,9 @@ def connect_voice(app: FastAPI, settings: Settings) -> None:
 
         number = settings.twilio_phone_number or ""
         calls.telephony = TwilioTelephony(twilio_client(settings), number, public)
+    from app.agent import voice_agent
+
+    calls.custom_agents = voice_agent.own_model(settings) is not None
     key = settings.azure_openai_api_key
     if key and settings.azure_openai_endpoint and settings.azure_openai_deployment:
         calls.use_assist(
@@ -130,6 +134,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             settings.entra_tenant_id or "", settings.entra_client_id or ""
         )
     data = app.state.data
+    app.state.plivo_account = None  # made on first use
     app.state.incoming = {}  # Plivo CallUUID -> our call ID
     app.state.calls = CallCenter(
         data=data,
@@ -162,6 +167,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         imports,
         agent_tools,
         agents,
+        phone,
     ):
         app.include_router(module.router)
     logger.info(

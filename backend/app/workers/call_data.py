@@ -7,6 +7,7 @@ from app.domain.booking import BookingService
 from app.domain.business import BusinessSettings
 from app.domain.knowledge import Document
 from app.domain.optout import OptOutRegistry
+from app.domain.phone import PhoneSettings
 from app.domain.sectors import SectorConfig
 from app.workers.sync import SyncStore
 
@@ -32,5 +33,7 @@ class CallData(Protocol):
     async def business(self) -> BusinessSettings: ...
 
     async def agents(self) -> AgentBook: ...
+
+    async def phone(self) -> PhoneSettings: ...
 
     async def documents(self, sector: str) -> list[Document]: ...

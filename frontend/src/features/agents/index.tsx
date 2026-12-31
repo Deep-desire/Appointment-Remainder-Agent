@@ -156,7 +156,7 @@ export function Agents() {
           </Empty>
         ) : (
           <div className="scroll">
-            <table>
+            <table className="stack">
               <thead>
                 <tr>
                   <th>Agent</th>
@@ -171,20 +171,20 @@ export function Agents() {
               <tbody>
                 {shown.map((a) => (
                   <tr key={a.id}>
-                    <td>
+                    <td data-label="Agent">
                       <b>{a.name}</b>
                       <br />
                       <small className="mute">{a.role}</small>
                     </td>
-                    <td>
+                    <td data-label="Status">
                       <span className={`pill s-${a.status}`}>
                         {STATUS_WORD[a.status ?? "draft"]}
                       </span>
                     </td>
-                    <td>
+                    <td data-label="Voice">
                       {voiceOf(a)} · {a.language === "hi-IN" ? "Hindi" : "English"}
                     </td>
-                    <td>{usedFor(a.id)}</td>
+                    <td data-label="Used for">{usedFor(a.id)}</td>
                     <td className="acts">
                       <button type="button" className="btn" onClick={() => open(a)}>
                         {isAdmin ? "Edit" : "View"}

@@ -22,6 +22,7 @@ from app.domain.appointments import Appointment, Customer
 from app.domain.booking import BookingError
 from app.domain.business import BusinessSettings
 from app.domain.outcomes import CallRecord, CallResult, Outcome, OutcomeError
+from app.domain.phone import SAME_AS_AGENTS_PAGE, STANDARD_SCRIPT
 from app.domain.phones import normalise_phone
 from app.domain.scheduling import DialBlock, dial_blocker
 from app.telephony.base import TelephonyError, TelephonyProvider
@@ -81,6 +82,8 @@ class CallCenter:
         self.telephony = telephony
         self._understanding = understanding
         self._assist = assist
+        # False when no model is set up: the standard script takes the calls instead.
+        self.custom_agents = True
         self._zone = zone
         self._production = production
         self._allowed = allowed_numbers
@@ -143,7 +146,13 @@ class CallCenter:
                 raise CallRefused("The daily call limit is reached.")
             call = await self._open(appointment, customer, business)
             try:
-                await self.telephony.dial(call.id, customer.phone or "")
+                phone = await self._data.phone()
+                await self.telephony.dial(
+                    call.id,
+                    customer.phone or "",
+                    caller_id=phone.caller_id or None,
+                    ring_seconds=phone.ring_timeout,
+                )
             except TelephonyError as error:
                 del self.live[call.id]
                 raise CallRefused(str(error)) from None
@@ -188,11 +197,16 @@ class CallCenter:
             "assist": self._assist,
         }
 
-    async def _agent(self, direction: Literal["outgoing", "incoming"]) -> Agent | None:
+    async def _agent(
+        self, direction: Literal["outgoing", "incoming"], choice: str = SAME_AS_AGENTS_PAGE
+    ) -> Agent | None:
         """A custom agent needs real audio; typed test calls use the scripts."""
-        if not self.telephony.real:
+        if not (self.telephony.real and self.custom_agents) or choice == STANDARD_SCRIPT:
             return None
-        return (await self._data.agents()).chosen(direction)
+        book = await self._data.agents()
+        own = book.find(choice)
+        # One that was deleted or deactivated gives way to the usual choice.
+        return own if own and own.status == "active" else book.chosen(direction)
 
     async def _caller(self, phone: str | None) -> tuple[Customer | None, Appointment | None]:
         """The customer with this number and their next booking, if we know them."""
@@ -212,7 +226,9 @@ class CallCenter:
         item, person = min(ahead, key=lambda pair: pair[0].start_utc)
         return person, item
 
-    async def receive(self, caller: str, default_sector: str) -> LiveCall | None:
+    async def receive(
+        self, caller: str, default_sector: str, agent_choice: str = SAME_AS_AGENTS_PAGE
+    ) -> LiveCall | None:
         """Answer an incoming call. None when the limit of calls at once is reached."""
         async with self._lock:
             phone = normalise_phone(caller)
@@ -221,26 +237,13 @@ class CallCenter:
             has_booking = booking is not None
             now = self._clock()
             if not person or not booking:
-                person = Customer(id="", tenant_id=self._tenant, name="Unknown caller", phone=phone)
-                sector = self._data.sectors[default_sector]
-                # A stand-in so the call has a sector and a time zone. It is never saved.
-                booking = Appointment(
-                    id="",
-                    tenant_id=self._tenant,
-                    sector=sector.sector,
-                    customer_id="",
-                    staff_id="",
-                    service="",
-                    start_utc=now,
-                    time_zone=self._zone,
-                    minutes=30,
-                )
+                person, booking = self._stranger(phone, default_sector)
             if len(self.live) >= business.max_concurrent_calls:
-                await self._missed_call(booking, person)
+                await self._missed_call(booking, person, "All lines were busy.")
                 return None
             call_id = "call_" + uuid.uuid4().hex
             words = await self._words(call_id, booking, person, business)
-            agent = await self._agent("incoming")
+            agent = await self._agent("incoming", agent_choice)
             conversation: Conversation = (
                 AgentConversation(agent=agent, incoming=True, has_booking=has_booking, **words)
                 if agent
@@ -251,7 +254,32 @@ class CallCenter:
             await conversation.start()
             return call
 
-    async def _missed_call(self, booking: Appointment, person: Customer) -> None:
+    async def nobody_took(self, caller: str, sector: str) -> None:
+        """A number that only rings a person, and they did not answer."""
+        phone = normalise_phone(caller)
+        person, booking = await self._caller(phone)
+        if not person or not booking:
+            person, booking = self._stranger(phone, sector)
+        await self._missed_call(booking, person, "Nobody answered.")
+
+    def _stranger(self, phone: str | None, sector_name: str) -> tuple[Customer, Appointment]:
+        person = Customer(id="", tenant_id=self._tenant, name="Unknown caller", phone=phone)
+        sector = self._data.sectors[sector_name]
+        # A stand-in so the call has a sector and a time zone. It is never saved.
+        booking = Appointment(
+            id="",
+            tenant_id=self._tenant,
+            sector=sector.sector,
+            customer_id="",
+            staff_id="",
+            service="",
+            start_utc=self._clock(),
+            time_zone=self._zone,
+            minutes=30,
+        )
+        return person, booking
+
+    async def _missed_call(self, booking: Appointment, person: Customer, why: str) -> None:
         now = self._clock()
         record = CallRecord(
             id="call_" + uuid.uuid4().hex,
@@ -263,7 +291,7 @@ class CallCenter:
             started_at=now,
             ended_at=now,
             outcome=Outcome.CALLBACK_NEEDED,
-            summary=f"All lines were busy. Call back {person.phone or '(number hidden)'}",
+            summary=f"{why} Call back {person.phone or '(number hidden)'}",
         )
         await self._data.store.put_item("calls", record.id, record.model_dump(mode="json"))
 

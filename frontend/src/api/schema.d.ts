@@ -654,6 +654,61 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/phone": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Phone */
+        get: operations["getPhone"];
+        /** Save Phone */
+        put: operations["savePhone"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/phone/account": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Account
+         * @description The numbers in the Plivo account, and where their calls go now.
+         */
+        get: operations["phoneAccount"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/phone/connect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Connect */
+        post: operations["connectNumber"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/sample-data": {
         parameters: {
             query?: never;
@@ -743,6 +798,17 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** AccountNumberView */
+        AccountNumberView: {
+            /** Answer Url */
+            answer_url: string;
+            /** App */
+            app: string;
+            /** Connected */
+            connected: boolean;
+            /** Number */
+            number: string;
+        };
         /** Agent */
         Agent: {
             /**
@@ -822,12 +888,6 @@ export interface components {
              * @default 5
              */
             max_minutes: number;
-            /**
-             * Model
-             * @default gpt-4o-mini
-             * @enum {string}
-             */
-            model: "gpt-4o-mini" | "gpt-4.1-mini" | "gpt-4.1";
             /** Name */
             name: string;
             /**
@@ -889,11 +949,6 @@ export interface components {
              * @enum {string}
              */
             status: "draft" | "active" | "inactive";
-            /**
-             * Temperature
-             * @default 0.4
-             */
-            temperature: number;
             /**
              * Tone
              * @default professional
@@ -991,12 +1046,6 @@ export interface components {
              * @default 5
              */
             max_minutes: number;
-            /**
-             * Model
-             * @default gpt-4o-mini
-             * @enum {string}
-             */
-            model: "gpt-4o-mini" | "gpt-4.1-mini" | "gpt-4.1";
             /** Name */
             name: string;
             /**
@@ -1059,11 +1108,6 @@ export interface components {
              */
             status: "draft" | "active" | "inactive";
             /**
-             * Temperature
-             * @default 0.4
-             */
-            temperature: number;
-            /**
              * Tone
              * @default professional
              * @enum {string}
@@ -1095,6 +1139,8 @@ export interface components {
             capabilities: string[];
             /** Incoming */
             incoming: string | null;
+            /** Model */
+            model: string;
             /** Outgoing */
             outgoing: string | null;
             /** Presets */
@@ -1413,6 +1459,11 @@ export interface components {
         ConnectCalendar: {
             /** Sector */
             sector: string;
+        };
+        /** ConnectNumber */
+        ConnectNumber: {
+            /** Number */
+            number: string;
         };
         /** Counts */
         Counts: {
@@ -1769,11 +1820,89 @@ export interface components {
             /** Appointment Id */
             appointment_id: string;
         };
+        /** NumberSettings */
+        NumberSettings: {
+            /**
+             * Agent
+             * @default
+             */
+            agent: string;
+            /**
+             * Answer With Agent
+             * @default true
+             */
+            answer_with_agent: boolean;
+            /**
+             * Forward To
+             * @default
+             */
+            forward_to: string;
+            /**
+             * Label
+             * @default
+             */
+            label: string;
+            /** Number */
+            number: string;
+            /**
+             * Ring Seconds
+             * @default 10
+             */
+            ring_seconds: number;
+            /**
+             * Sector
+             * @default dental
+             */
+            sector: string;
+        };
         /**
          * Outcome
          * @enum {string}
          */
         Outcome: "confirmed" | "rescheduled" | "cancelled" | "no_answer" | "voicemail" | "callback_needed" | "wrong_number" | "opted_out" | "failed";
+        /** PhoneSettings */
+        PhoneSettings: {
+            /**
+             * Caller Id
+             * @default
+             */
+            caller_id: string;
+            /**
+             * Numbers
+             * @default []
+             */
+            numbers: components["schemas"]["NumberSettings"][];
+            /**
+             * Ring Timeout
+             * @default 30
+             */
+            ring_timeout: number;
+        };
+        /** PhoneView */
+        PhoneView: {
+            /** Account Id */
+            account_id: string;
+            /** Account Ready */
+            account_ready: boolean;
+            /** Env Forward To */
+            env_forward_to: string;
+            /** Env Number */
+            env_number: string;
+            /** Env Sector */
+            env_sector: string;
+            /**
+             * Provider
+             * @enum {string}
+             */
+            provider: "twilio" | "plivo";
+            /** Public Ok */
+            public_ok: boolean;
+            /** Public Url */
+            public_url: string;
+            /** Real Calls */
+            real_calls: boolean;
+            settings: components["schemas"]["PhoneSettings"];
+        };
         /** PresetView */
         PresetView: {
             agent: components["schemas"]["AgentDraft"];
@@ -3440,6 +3569,112 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Me"];
+                };
+            };
+        };
+    };
+    getPhone: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PhoneView"];
+                };
+            };
+        };
+    };
+    savePhone: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PhoneSettings"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PhoneView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    phoneAccount: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountNumberView"][];
+                };
+            };
+        };
+    };
+    connectNumber: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConnectNumber"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountNumberView"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

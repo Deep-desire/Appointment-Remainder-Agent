@@ -14,9 +14,8 @@ from plivo.exceptions import PlivoRestError
 
 from app.core.config import LOCAL_HOSTS, ConfigError, load_settings
 from app.domain.phones import normalise_phone
+from app.integrations.plivo_account import connect
 from app.telephony.plivo import plivo_client
-
-APP_NAME = "appointment-reminder-agent"
 
 
 def _current(client: Any, number: str) -> str | None:
@@ -55,24 +54,11 @@ def main(arguments: list[str]) -> int:
         if urlsplit(public).scheme != "https" or urlsplit(public).hostname in LOCAL_HOSTS:
             print("PUBLIC_BASE_URL must be your public https address (for example from ngrok).")
             return 1
-        urls = {
-            "answer_url": f"{public}/webhooks/plivo/inbound",
-            "answer_method": "POST",
-            "hangup_url": f"{public}/webhooks/plivo/inbound/hangup",
-            "hangup_method": "POST",
-        }
-        # Our own application, so that nothing already set up in Plivo is overwritten.
-        ours = next((a for a in client.applications.list(limit=20) if a.app_name == APP_NAME), None)
-        if ours:
-            client.applications.update(ours.app_id, **urls)
-            target = ours.app_id
-        else:
-            target = client.applications.create(app_name=APP_NAME, **urls).app_id
-        client.numbers.update(plivo_number, app_id=target)
+        url = connect(client, plivo_number, public)
     except PlivoRestError as error:
         print(f"Plivo refused: {type(error).__name__}: {error}")
         return 1
-    print(f"Done. Incoming calls now go to {urls['answer_url']}")
+    print(f"Done. Incoming calls now go to {url}")
     return 0
 
 

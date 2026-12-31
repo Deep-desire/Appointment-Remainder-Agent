@@ -7,6 +7,7 @@ from app.core.auth import Role
 from app.domain.agents import Agent, AgentDraft
 from app.domain.appointments import Language, Source, Status
 from app.domain.outcomes import Resolution
+from app.domain.phone import PhoneSettings
 from app.domain.scripts import ScriptKind
 from app.domain.sectors import Day, Faq, Retries, Service
 from app.domain.sectors import Spoken as ScriptText
@@ -281,6 +282,7 @@ class AgentList(BaseModel):
     presets: list[PresetView]
     capabilities: list[str]
     ai_help: bool
+    model: str  # the Azure deployment every agent uses
 
 
 class Assignments(BaseModel):
@@ -318,3 +320,27 @@ class VoiceSample(BaseModel):
 class ExtractedText(BaseModel):
     name: str
     text: str
+
+
+class PhoneView(BaseModel):
+    settings: PhoneSettings
+    provider: Literal["twilio", "plivo"]
+    account_ready: bool
+    account_id: str  # only its last characters
+    public_url: str
+    public_ok: bool
+    real_calls: bool
+    env_number: str
+    env_forward_to: str
+    env_sector: str
+
+
+class AccountNumberView(BaseModel):
+    number: str
+    app: str
+    answer_url: str
+    connected: bool
+
+
+class ConnectNumber(BaseModel):
+    number: str

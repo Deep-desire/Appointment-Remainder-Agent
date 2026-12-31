@@ -4,11 +4,6 @@ import { api, unwrap, type AgentDraft } from "../../../api/client";
 import { Field, Section, type StepProps } from "../components/fields";
 
 const SPEEDS = { "en-IN": [0.7, 1.3], "hi-IN": [0.85, 1.15] } as const;
-const MODELS = [
-  ["gpt-4o-mini", "GPT-4o mini (fast)"],
-  ["gpt-4.1-mini", "GPT-4.1 mini"],
-  ["gpt-4.1", "GPT-4.1 (most capable)"],
-] as const;
 
 /** Plays one spoken sample. */
 export function useSample() {
@@ -106,33 +101,16 @@ export function Voice({ draft, set, data, canEdit }: StepProps) {
           The agent hears English and Hindi, also mixed. It speaks the language chosen here.
         </p>
       </Section>
-      <Section title="Advanced AI model settings">
-        <div className="fg">
-          <label>
-            Model
-            <select
-              value={draft.model}
-              onChange={(e) => set({ model: e.target.value as AgentDraft["model"] })}
-            >
-              {MODELS.map(([id, name]) => (
-                <option key={id} value={id}>
-                  {name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            Creativity: {(draft.temperature ?? 0.4).toFixed(1)}
-            <input
-              type="range"
-              min={0}
-              max={1}
-              step={0.1}
-              value={draft.temperature ?? 0.4}
-              onChange={(e) => set({ temperature: Number(e.target.value) })}
-            />
-          </label>
-        </div>
+      <Section title="AI model">
+        <p>
+          {data.model ? (
+            <>
+              <b>{data.model}</b> · your Azure OpenAI deployment, set in <code>.env</code>
+            </>
+          ) : (
+            "Not set up. Fill in the AZURE_OPENAI_ settings in .env."
+          )}
+        </p>
       </Section>
       <Section title="Pronunciation" hint="Tell the agent how to say names and short forms.">
         <ul className="faq">

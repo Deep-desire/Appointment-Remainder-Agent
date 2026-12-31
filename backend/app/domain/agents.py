@@ -90,8 +90,6 @@ class AgentDraft(Record):
     language: Language = "en-IN"
     voice: str = "flux-rohan-en"
     speed: float = 1.0
-    model: Literal["gpt-4o-mini", "gpt-4.1-mini", "gpt-4.1"] = "gpt-4o-mini"
-    temperature: float = Field(default=0.4, ge=0, le=1)
     pronunciations: tuple[Pronunciation, ...] = Field(default=(), max_length=40)
 
     tone: Tone = "professional"
@@ -114,6 +112,9 @@ class AgentDraft(Record):
     @classmethod
     def _before_statuses(cls, data: Any) -> Any:
         """Agents saved earlier said only whether they were switched on."""
+        if isinstance(data, dict):
+            # The model is the Azure deployment in .env now, not a choice per agent.
+            data = {k: v for k, v in data.items() if k not in ("model", "temperature")}
         if isinstance(data, dict) and "enabled" in data:
             data = dict(data)
             on = data.pop("enabled")

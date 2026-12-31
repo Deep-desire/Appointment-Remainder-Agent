@@ -50,7 +50,7 @@ export function Review({ draft, data, goTo }: StepProps & { goTo: (step: number)
         {card("Voice", 2, [
           ["Voice", voice ? `${voice.name} (${voice.accent})` : draft.voice],
           ["Speed", `${draft.speed}x`],
-          ["Model", draft.model],
+          ["Model", data.model],
         ])}
         {card("Personality", 3, [
           ["Tone", [draft.tone, draft.second_tone].filter(Boolean).join(" and ")],

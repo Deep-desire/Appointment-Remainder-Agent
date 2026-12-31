@@ -100,11 +100,15 @@ async def _carry(
     line: voice_agent.PhoneLine,
 ) -> None:
     """A custom agent's call. However it stops, the call is closed and recorded."""
-    key = websocket.app.state.settings.deepgram_api_key
+    settings = websocket.app.state.settings
+    key = settings.deepgram_api_key
+    llm = voice_agent.own_model(settings)
     try:
+        if not llm:
+            raise voice_agent.VoiceError("the AZURE_OPENAI_ settings are not filled in")
         async with voice_agent.connect(key.get_secret_value() if key else "") as socket:
             await voice_agent.run_session(
-                socket, line, talk, audio="phone", activity=lambda: center.touch(call_id)
+                socket, line, talk, audio="phone", llm=llm, activity=lambda: center.touch(call_id)
             )
     except (voice_agent.VoiceError, *voice_agent.CONNECT_ERRORS) as error:
         logger.warning("Call %s: the voice agent failed: %s", call_id, error)

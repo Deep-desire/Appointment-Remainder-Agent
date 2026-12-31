@@ -12,7 +12,6 @@ from app.telephony.base import TelephonyError
 
 logger = logging.getLogger(__name__)
 
-RING_SECONDS = 30
 MAX_CALL_SECONDS = 600
 
 
@@ -30,18 +29,20 @@ class TwilioTelephony:
         self._public = public_url.rstrip("/")
         self._sids: dict[str, str] = {}
 
-    async def dial(self, call_id: str, number: str) -> None:
+    async def dial(
+        self, call_id: str, number: str, *, caller_id: str | None = None, ring_seconds: int = 30
+    ) -> None:
         try:
             # The library is blocking.
             made = await asyncio.to_thread(
                 self._client.calls.create,
                 to=number,
-                from_=self._from,
+                from_=caller_id or self._from,
                 url=f"{self._public}/webhooks/twilio/voice/{call_id}",
                 status_callback=f"{self._public}/webhooks/twilio/status/{call_id}",
                 status_callback_event=["completed"],
                 machine_detection="Enable",
-                timeout=RING_SECONDS,
+                timeout=ring_seconds,
                 time_limit=MAX_CALL_SECONDS,
             )
         except (TwilioException, OSError) as error:

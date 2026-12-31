@@ -206,7 +206,6 @@ a {
 main {
   padding: 26px 30px 60px;
   width: 100%;
-  max-width: 1480px;
   min-width: 0;
 }
 .top {
@@ -1523,11 +1522,17 @@ dialog form label:first-of-type {
   border: 0;
   background: #ffffff1f;
   color: #fff;
-  border-radius: 20px;
-  padding: 7px 12px;
+  border-radius: 50%;
+  width: 30px;
+  height: 30px;
+  flex: none;
+  padding: 0;
   font: inherit;
-  font-size: 13px;
+  font-size: 15px;
   cursor: pointer;
+}
+.biz .toggle {
+  margin-left: auto;
 }
 .collapsed #side {
   padding: 22px 8px;
@@ -1543,10 +1548,12 @@ dialog form label:first-of-type {
   display: none;
 }
 .collapsed #side .biz {
-  justify-content: center;
+  flex-direction: column;
   padding: 0;
 }
-#side .toggle,
+.collapsed .biz .toggle {
+  margin-left: 0;
+}
 #side .brand {
   margin-top: 0;
 }
@@ -1792,4 +1799,105 @@ input[type="range"] {
 }
 .review dd {
   margin: 0 0 8px;
+}
+
+.line {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 4px 16px 14px;
+  margin: 14px 0;
+}
+.line legend {
+  font-weight: 700;
+  padding: 0 6px;
+}
+.line .chk {
+  margin: 8px 18px 8px 0;
+}
+.line select {
+  width: 100%;
+}
+.line .chk input {
+  width: auto;
+  flex: none;
+}
+
+/* Tablets: less room beside the menu. */
+@media (max-width: 1080px) {
+  #bar .mute {
+    display: none;
+  }
+}
+@media (min-width: 761px) and (max-width: 1080px) {
+  .tiles {
+    grid-template-columns: repeat(3, 1fr);
+  }
+  .tile {
+    border-bottom: 1px solid var(--line);
+  }
+  .tile:last-child {
+    grid-column: span 2;
+  }
+}
+/* A wide table becomes one block per row, each value beside its heading. */
+@media (max-width: 1080px) {
+  table.stack,
+  .stack tbody,
+  .stack tr,
+  .stack td {
+    display: block;
+  }
+  .stack thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .stack tr {
+    padding: 10px 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .stack tr:last-child {
+    border: 0;
+  }
+  .stack td {
+    position: relative;
+    border: 0;
+    padding: 3px 0 3px 120px;
+    min-height: 26px;
+    overflow-wrap: anywhere;
+  }
+  .stack td::before {
+    content: attr(data-label);
+    position: absolute;
+    left: 0;
+    width: 110px;
+    font-size: 13px;
+    color: var(--mute);
+  }
+  .stack td.acts {
+    display: flex;
+    padding: 8px 0 0;
+  }
+}
+@media (max-width: 480px) {
+  #bar {
+    gap: 10px;
+    flex-wrap: nowrap;
+  }
+  #bar .barlabel {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  #bar label {
+    min-width: 0;
+  }
+  .btn,
+  .link {
+    white-space: nowrap;
+  }
 }

@@ -33,12 +33,31 @@ greeting, test, and review. An agent is a draft until you activate it.
 - Choose an active agent under **Who takes the calls** to use it on real phone calls
   (`VOICE=real`). Otherwise calls use the standard script, as does the typed test in Call desk.
 
+Every agent thinks with your Azure OpenAI deployment (`AZURE_OPENAI_DEPLOYMENT`). Deepgram calls it
+directly, so **your Azure key is sent to Deepgram** with each test and call.
+
 A custom agent is run by Deepgram's Voice Agent. The model chooses the words. It cannot change a
 booking itself: the backend makes the change only after it was asked for, a question followed, and
 the customer's next words were a clear "yes". The backend does not check the wording of that
 question. The confirm, reschedule and cancel capabilities switch those actions off in code.
 
 Not included: transfer to a human, SMS follow-up and a test call to your phone.
+
+## Phone numbers and incoming calls
+
+**Settings → Phone numbers and incoming calls** (admin). For each number you choose the business
+callers reach, a person to ring first, whether the agent answers when nobody does, which AI agent
+answers, and whether outgoing calls show this number. You also set how long an outgoing call rings.
+
+- The provider's keys stay in `.env` (`PHONE_PROVIDER=plivo`, `PLIVO_AUTH_ID`,
+  `PLIVO_AUTH_TOKEN`). They are never stored in the database or sent to the page.
+- Receiving calls needs `VOICE=real` and a public https `PUBLIC_BASE_URL`. Incoming calls work
+  with Plivo only.
+- **Connect incoming calls** moves the number to this app in your Plivo account, after asking. The
+  application it used before is left unchanged, so you can point the number back in Plivo.
+- Outside production a person rung first must be in `ALLOWED_TEST_NUMBERS`.
+- A called number that is not in Settings follows `OWNER_PHONE_NUMBER`, `RING_SECONDS` and
+  `INBOUND_SECTOR`.
 
 ## Try a call without a phone
 

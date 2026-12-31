@@ -5,6 +5,7 @@ import { Head, Pending } from "../../components/ui";
 import { useLoad } from "../../hooks/useLoad";
 import { capital, phone, when } from "../../lib/format";
 import { useWorkspace } from "../appointments/context";
+import { PhoneNumbers } from "../phone";
 
 const DAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"] as const;
 const zone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -304,6 +305,7 @@ export function Settings() {
   return (
     <>
       <Head title="Settings" sub={isAdmin ? undefined : "Only an admin can change these."} />
+      <PhoneNumbers />
       <SectorRules />
       <AgentAndBrand />
       <Customers />

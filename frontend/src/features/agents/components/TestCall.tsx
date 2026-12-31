@@ -5,7 +5,9 @@ import { startVoiceTest, type TestMessage, type VoiceTest } from "../../../lib/v
 
 type Line = { who: "agent" | "cust" | "note"; text: string };
 
-export function TestCall({ sector, draft }: { sector: string; draft: AgentDraft }) {
+type Props = { sector: string; draft: AgentDraft; model: string };
+
+export function TestCall({ sector, draft, model }: Props) {
   const [lines, setLines] = useState<Line[]>([]);
   const [running, setRunning] = useState(false);
   const [error, setError] = useState("");
@@ -65,7 +67,7 @@ export function TestCall({ sector, draft }: { sector: string; draft: AgentDraft 
             <code>{draft.voice}</code> at {draft.speed}x
           </dd>
           <dt>Model</dt>
-          <dd>{draft.model}</dd>
+          <dd>{model || "Not set up"}</dd>
           <dt>Interruptions</dt>
           <dd>{draft.barge_in ? "Allowed" : "Not allowed"}</dd>
           <dt>Greeting</dt>
@@ -75,8 +77,9 @@ export function TestCall({ sector, draft }: { sector: string; draft: AgentDraft 
       <section className="card">
         <h2>Live preview</h2>
         <p className="mute">
-          Speak or type as the invented customer Asha Sample. Headphones help. It uses your Deepgram
-          account; no phone is rung and no booking changes. Unsaved changes are included.
+          Speak or type as Asha Sample, an invented patient with an appointment who is calling you.
+          Headphones help. It uses your Deepgram and Azure accounts; no phone is rung and no booking
+          changes. Unsaved changes are included.
         </p>
         <div className="acts">
           {running ? (

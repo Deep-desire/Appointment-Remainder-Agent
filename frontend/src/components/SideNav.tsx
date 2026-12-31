@@ -59,6 +59,15 @@ export function SideNav(props: {
           <b>{props.business}</b>
           <small>{props.sectorLabel}</small>
         </div>
+        <button
+          type="button"
+          className="toggle"
+          aria-expanded={!props.collapsed}
+          aria-label={props.collapsed ? "Expand menu" : "Collapse menu"}
+          onClick={props.onToggle}
+        >
+          {props.collapsed ? "»" : "«"}
+        </button>
       </div>
       <nav aria-label="Main">
         {props.items.map((item) => (
@@ -81,15 +90,6 @@ export function SideNav(props: {
         <img src={logo} alt="DesireInfoWeb" />
         <small>Appointment Reminder Agent</small>
       </div>
-      <button
-        type="button"
-        className="toggle"
-        aria-expanded={!props.collapsed}
-        onClick={props.onToggle}
-      >
-        {props.collapsed ? "»" : "« Collapse"}
-        {props.collapsed && <span className="sr">Expand menu</span>}
-      </button>
     </aside>
   );
 }

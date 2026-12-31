@@ -36,8 +36,6 @@ const draft = {
   language: "en-IN",
   voice: "flux-rohan-en",
   speed: 1,
-  model: "gpt-4o-mini",
-  temperature: 0.4,
   pronunciations: [],
   tone: "professional",
   second_tone: null,
@@ -79,6 +77,7 @@ const listing = {
   ],
   capabilities: ["Answer FAQs", "Confirm appointments", "Cancel appointments"],
   ai_help: false,
+  model: "my-deployment",
 };
 const counts = {
   upcoming: 0,

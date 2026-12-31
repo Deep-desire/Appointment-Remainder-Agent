@@ -81,7 +81,7 @@ export function Wizard(props: {
     <Personality key="personality" {...shared} />,
     <Behaviour key="behaviour" {...shared} />,
     <Prompt key="prompt" {...shared} history={history ?? []} />,
-    <TestCall key="test" sector={props.sector} draft={draft} />,
+    <TestCall key="test" sector={props.sector} draft={draft} model={shared.data.model} />,
     <Review key="review" {...shared} goTo={setStep} />,
   ];
   const done = [

@@ -1,7 +1,7 @@
 """What Plivo tells us about calls, and what we tell Plivo to do.
 
 Outgoing calls: /answer, /machine, /hangup. Incoming calls: the number's answer address is
-/inbound, which rings the owner's mobile; /inbound/after hands an unanswered call to the agent.
+/inbound, which rings the person set for it; /inbound/after hands an unanswered call to the agent.
 Every request that reads or changes anything must carry Plivo's signature.
 """
 
@@ -12,8 +12,10 @@ from xml.sax.saxutils import escape, quoteattr
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from plivo.utils import validate_v3_signature
 
-from app.core.config import Settings
+from app.core.config import AppEnv, Settings
 from app.domain.outcomes import Outcome
+from app.domain.phone import NumberSettings
+from app.domain.phones import normalise_phone
 from app.telephony.plivo import PlivoTelephony
 from app.workers.dispatcher import CallCenter, CallRefused, LiveCall
 
@@ -97,46 +99,73 @@ async def hangup(call_id: str, request: Request, form: Form) -> None:
         logger.debug("Status for a finished call: %s", call_id)
 
 
+async def _line(request: Request, form: dict[str, str]) -> NumberSettings:
+    """How the number that was called is set up: in Settings, or else from .env."""
+    settings: Settings = request.app.state.settings
+    data = request.app.state.data
+    await data.load()
+    called = "+" + form.get("To", "").lstrip("+")
+    saved: NumberSettings | None = (await data.phone()).find(normalise_phone(called))
+    if saved:
+        return saved
+    return NumberSettings.model_construct(
+        number=called,
+        sector=settings.inbound_sector,
+        forward_to=settings.owner_phone_number or "",
+        ring_seconds=settings.ring_seconds,
+    )
+
+
+def _say(words: str) -> Response:
+    return _xml(f"<Speak>{words}</Speak>{_HANG_UP}")
+
+
 @router.post("/inbound")
 async def inbound(request: Request, form: Form) -> Response:
-    """A call to the business number: ring the owner first."""
+    """A call to a business number: ring the person set for it first."""
     settings: Settings = request.app.state.settings
-    owner = settings.owner_phone_number
-    if not owner:
-        return await _take_over(request, form)
-    public = settings.public_base_url.rstrip("/")
-    base = f"{public}/webhooks/plivo/inbound"
+    line = await _line(request, form)
+    person = line.forward_to
+    allowed = settings.app_env is AppEnv.PRODUCTION or person in settings.test_numbers
+    if not (person and allowed):
+        if not line.answer_with_agent:
+            return _say("This number does not take calls. Goodbye.")
+        return await _take_over(request, form, line)
+    base = f"{settings.public_base_url.rstrip('/')}/webhooks/plivo/inbound"
     return _xml(
-        f'<Dial timeout="{settings.ring_seconds}" action={quoteattr(base + "/after")} '
+        f'<Dial timeout="{line.ring_seconds}" action={quoteattr(base + "/after")} '
         'method="POST" redirect="true" '
         # The key press stops the mobile operator's voicemail counting as an answer.
         f"confirmSound={quoteattr(base + '/confirm')} "
         'confirmKey="1" '
         f"callerId={quoteattr(form.get('To', ''))}>"
-        f"<Number>{escape(owner)}</Number></Dial>"
+        f"<Number>{escape(person)}</Number></Dial>"
     )
 
 
 @router.api_route("/inbound/confirm", methods=["GET", "POST"])
 async def confirm() -> Response:
-    """Fixed words, played to the owner. It reads and changes nothing."""
+    """Fixed words, played to the person rung. It reads and changes nothing."""
     return _xml("<Speak>A customer is calling. Press 1 to accept.</Speak>")
 
 
 @router.post("/inbound/after")
 async def after(request: Request, form: Form) -> Response:
-    if form.get("DialStatus") == "completed":  # the owner took the call
+    if form.get("DialStatus") == "completed":  # the person took the call
         return _xml(_HANG_UP)
-    return await _take_over(request, form)
+    line = await _line(request, form)
+    if line.answer_with_agent:
+        return await _take_over(request, form, line)
+    await request.app.state.calls.nobody_took(form.get("From", ""), line.sector)
+    return _say("Nobody could take your call. Our team will call you back.")
 
 
-async def _take_over(request: Request, form: dict[str, str]) -> Response:
+async def _take_over(request: Request, form: dict[str, str], line: NumberSettings) -> Response:
     center: CallCenter = request.app.state.calls
     settings: Settings = request.app.state.settings
-    await request.app.state.data.load()
-    call = await center.receive(form.get("From", ""), settings.inbound_sector)
+    call = await center.receive(form.get("From", ""), line.sector, line.agent)
     if not call:
-        return _xml("<Speak>All our lines are busy. Our team will call you back.</Speak><Hangup/>")
+        return _say("All our lines are busy. Our team will call you back.")
     uuid = form.get("CallUUID", "")
     _provider(center).answered(call.id, uuid)
     request.app.state.incoming[uuid] = call.id

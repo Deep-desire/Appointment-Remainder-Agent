@@ -56,6 +56,7 @@ def _listing(request: Request, book: AgentBook) -> AgentList:
         },
         presets=[PresetView(id=p.id, title=p.title, agent=p.agent) for p in PRESETS],
         capabilities=list(CAPABILITIES),
+        model=settings.azure_openai_deployment or "",
         ai_help=bool(
             settings.azure_openai_api_key
             and settings.azure_openai_endpoint
@@ -175,7 +176,7 @@ async def _practice(websocket: WebSocket, start: dict[str, Any]) -> AgentConvers
     )
     talk = AgentConversation(
         agent=Agent(id="practice", **draft.model_dump()),
-        incoming=False,
+        incoming=True,
         has_booking=True,
         call_id="practice",
         appointment=booking,
@@ -202,9 +203,12 @@ async def test_agent(websocket: WebSocket) -> None:
             key = websocket.app.state.settings.deepgram_api_key
             if not key:
                 raise _Refused("Set DEEPGRAM_API_KEY in backend/.env and restart the backend.")
+            llm = voice_agent.own_model(websocket.app.state.settings)
+            if not llm:
+                raise _Refused("Set the AZURE_OPENAI_ settings in backend/.env and restart.")
             async with voice_agent.connect(key.get_secret_value()) as socket:
                 line = voice_agent.BrowserLine(websocket)
-                await voice_agent.run_session(socket, line, talk, audio="browser")
+                await voice_agent.run_session(socket, line, talk, audio="browser", llm=llm)
             await websocket.send_json({"type": "end"})
         except _Refused as refused:
             await websocket.send_json({"type": "error", "message": str(refused)})
