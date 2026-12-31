@@ -8,12 +8,14 @@ They write under a throwaway tenant ID and delete those documents afterwards.
 import asyncio
 import os
 from collections.abc import AsyncIterator
+from contextlib import suppress
 from dataclasses import dataclass
 from datetime import timedelta
 from pathlib import Path
 from uuid import uuid4
 
 import pytest
+from azure.cosmos.exceptions import CosmosResourceNotFoundError
 
 from app.core.config import load_settings
 from app.domain.storage import Conflict, SlotTaken
@@ -34,7 +36,7 @@ class Case:
 async def _erase(store: CosmosStore) -> None:
     """Delete what this run wrote: only documents under its own throwaway tenant."""
     assert store.tenant_id.startswith("test-")
-    for container in (store.appointments, store.customers, store.config):
+    for container in (store.appointments, store.customers, *store.containers.values()):
         found = [
             doc
             async for doc in container.query_items(
@@ -44,7 +46,8 @@ async def _erase(store: CosmosStore) -> None:
             )
         ]
         for doc in found:
-            await container.delete_item(doc["id"], partition_key=store.tenant_id)
+            with suppress(CosmosResourceNotFoundError):  # containers can be shared
+                await container.delete_item(doc["id"], partition_key=store.tenant_id)
 
 
 @pytest.fixture(params=["memory", "cosmos-fake", "cosmos-live"])
@@ -192,3 +195,21 @@ async def test_keeps_named_documents(case: Case) -> None:
     await case.store.delete_document("google_calendar")
     await case.store.delete_document("google_calendar")
     assert await case.store.get_document("google_calendar") is None
+
+
+async def test_keeps_items_of_each_kind_apart(case: Case) -> None:
+    await case.store.put_item("calls", "c1", {"at": "1"})
+    await case.store.put_item("audit", "a1", {"at": "2"})
+    await case.store.put_item("calls", "c2", {"at": "3"})
+    assert sorted(v["at"] for v in await case.store.list_items("calls")) == ["1", "3"]
+    assert await case.store.get_item("audit", "a1") == {"at": "2"}
+    await case.store.delete_item("calls", "c1")
+    assert await case.store.get_item("calls", "c1") is None
+
+
+async def test_lists_and_removes_customers(case: Case) -> None:
+    await case.store.save_customer(customer(tenant_id=case.tenant))
+    await case.store.add("+919000000001", ist(4, 10))  # not a customer
+    assert [c.id for c in await case.store.list_customers()] == ["cus_1"]
+    await case.store.delete_customer("cus_1")
+    assert await case.store.list_customers() == []

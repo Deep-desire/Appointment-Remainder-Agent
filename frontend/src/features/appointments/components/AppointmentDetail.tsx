@@ -53,6 +53,13 @@ export function AppointmentDetail({ item, onClose, onEdit }: Props) {
       "Cancelled.",
     );
 
+  const callNow = () =>
+    run(async () => {
+      await unwrap(api.POST("/calls", { body: { appointment_id: item.id } }));
+      onClose();
+      window.location.hash = "#call-desk";
+    }, "Call started.");
+
   function followedUp(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const resolution = new FormData(event.currentTarget).get("resolution") as Resolution;
@@ -95,6 +102,11 @@ export function AppointmentDetail({ item, onClose, onEdit }: Props) {
       </dl>
       {canWrite && (
         <div className="acts">
+          {live && (
+            <button type="button" className="btn primary" onClick={callNow}>
+              Call now
+            </button>
+          )}
           {live && item.status !== "confirmed" && (
             <button type="button" className="btn" onClick={confirm}>
               Mark confirmed

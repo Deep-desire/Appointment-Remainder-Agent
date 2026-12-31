@@ -12,8 +12,7 @@ const PATHS: Record<Route, string> = {
   import: "M12 3v12M7 10l5 5 5-5M4 20h16",
   "call-desk": "M5 4h4l2 5-3 2a11 11 0 005 5l2-3 5 2v4a2 2 0 01-2 2A16 16 0 013 6a2 2 0 012-2",
   "call-history": "M12 7v5l3 3M12 3a9 9 0 100 18 9 9 0 000-18",
-  knowledge: "M4 5a2 2 0 012-2h14v16H6a2 2 0 00-2 2zM4 21V5",
-  scripts: "M4 5h16v11H9l-5 4z",
+  agents: "M12 3v4M6 7h12v11H6zM9 12h.01M15 12h.01M9 15h6M3 11v4M21 11v4",
   settings: "M4 7h10M18 7h2M4 17h2M10 17h10M14 4v6M6 14v6",
 };
 
@@ -45,6 +44,7 @@ export function SideNav(props: {
   current: Route;
   sector: SectorId;
   business: string;
+  logo?: string;
   sectorLabel: string;
   collapsed: boolean;
   onToggle: () => void;
@@ -53,7 +53,7 @@ export function SideNav(props: {
     <aside id="side">
       <div className="biz">
         <span className="mark">
-          <SectorIcon sector={props.sector} />
+          {props.logo ? <img src={props.logo} alt="" /> : <SectorIcon sector={props.sector} />}
         </span>
         <div>
           <b>{props.business}</b>

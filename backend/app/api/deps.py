@@ -1,16 +1,20 @@
 """What the routes share: the data layer, idempotency keys and error messages."""
 
-from dataclasses import dataclass
+import uuid
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
-from typing import Annotated, Protocol
+from typing import Annotated, Any, Protocol
 
 from fastapi import FastAPI, Header, HTTPException, Request
 from fastapi.responses import JSONResponse
 
 from app.core.config import Settings
 from app.core.sector_config import load_sectors
-from app.domain.appointments import Appointment
+from app.domain.agents import AgentBook
+from app.domain.appointments import Appointment, Customer
 from app.domain.booking import BookingError, BookingService
+from app.domain.business import AuditEntry, BusinessSettings
+from app.domain.knowledge import Document
 from app.domain.optout import OptOutRegistry
 from app.domain.outcomes import OutcomeError, team_reason
 from app.domain.sectors import SectorConfig
@@ -30,6 +34,18 @@ class AppStore(SyncStore, OptOutRegistry, Protocol):
 
     async def check(self) -> None: ...
 
+    async def get_item(self, kind: str, ident: str) -> dict[str, Any] | None: ...
+
+    async def put_item(self, kind: str, ident: str, value: dict[str, Any]) -> None: ...
+
+    async def delete_item(self, kind: str, ident: str) -> None: ...
+
+    async def list_items(self, kind: str) -> list[dict[str, Any]]: ...
+
+    async def list_customers(self) -> list[Customer]: ...
+
+    async def delete_customer(self, customer_id: str) -> None: ...
+
     async def close(self) -> None: ...
 
 
@@ -39,6 +55,72 @@ class Data:
     bookings: BookingService
     sectors: dict[str, SectorConfig]
     calendar: CalendarSync
+    defaults: dict[str, SectorConfig] = field(default_factory=dict)
+    loaded: bool = False
+
+    async def load(self) -> None:
+        """Apply the changes made in Settings over the sector files. Done once."""
+        if self.loaded:
+            return
+        for name in self.defaults:
+            saved = await self.store.get_document(f"sector_{name}")
+            if saved:
+                self.sectors[name] = self._with(name, saved)
+        self.loaded = True
+
+    def _with(self, name: str, changes: dict[str, Any]) -> SectorConfig:
+        base = self.defaults[name].model_dump(mode="json")
+        scripts = {**base["scripts"], **changes.get("scripts", {})}
+        return SectorConfig.model_validate({**base, **changes, "scripts": scripts})
+
+    async def change_sector(self, name: str, changes: dict[str, Any]) -> SectorConfig:
+        self.sector(name)
+        saved = await self.store.get_document(f"sector_{name}") or {}
+        if "scripts" in changes:
+            changes = {**changes, "scripts": {**saved.get("scripts", {}), **changes["scripts"]}}
+        merged = {**saved, **changes}
+        updated = self._with(name, merged)  # refuses before anything is saved
+        await self.store.save_document(f"sector_{name}", merged)
+        self.sectors[name] = updated  # the booking rules read this same dictionary
+        await self.replan(name)
+        return updated
+
+    async def restore(self, name: str, part: str) -> SectorConfig:
+        self.sector(name)
+        saved = await self.store.get_document(f"sector_{name}") or {}
+        saved.pop(part, None)
+        await self.store.save_document(f"sector_{name}", saved)
+        self.sectors[name] = self._with(name, saved)
+        return self.sectors[name]
+
+    async def replan(self, sector: str) -> None:
+        """Work out next calls again after the rules changed."""
+        now = datetime.now(UTC)
+        for item in await self.store.list_appointments(sector):
+            if item.start_utc > now:
+                await self.bookings.replan(item.id)
+
+    async def replan_for(self, customer_id: str) -> None:
+        now = datetime.now(UTC)
+        for name in self.sectors:
+            for item in await self.store.list_appointments(name):
+                if item.customer_id == customer_id and item.start_utc > now:
+                    await self.bookings.replan(item.id)
+
+    async def business(self) -> BusinessSettings:
+        return BusinessSettings(**(await self.store.get_document("business") or {}))
+
+    async def agents(self) -> AgentBook:
+        return AgentBook(**(await self.store.get_document("agents") or {}))
+
+    async def documents(self, sector: str) -> list[Document]:
+        found = [Document(**d) for d in await self.store.list_items("knowledge")]
+        return sorted((d for d in found if d.sector == sector), key=lambda d: d.uploaded_at)
+
+    async def record(self, actor: str, action: str, target: str = "") -> None:
+        entry = AuditEntry(at=datetime.now(UTC), actor=actor, action=action, target=target)
+        ident = f"audit_{uuid.uuid4().hex}"
+        await self.store.put_item("audit", ident, entry.model_dump(mode="json"))
 
     def sector(self, name: str) -> SectorConfig:
         if name not in self.sectors:
@@ -76,11 +158,12 @@ def build_data(settings: Settings) -> Data:
     store: AppStore = open_cosmos(settings) if settings.uses_cosmos else MemoryStore()
     bookings = BookingService(store, store, rules_for=lambda name: sectors[name].rules())
     calendar = CalendarSync(settings, store, bookings, sectors)
-    return Data(store, bookings, sectors, calendar)
+    return Data(store, bookings, sectors, calendar, defaults=dict(sectors))
 
 
-def get_data(request: Request) -> Data:
+async def get_data(request: Request) -> Data:
     data: Data = request.app.state.data
+    await data.load()
     return data
 
 

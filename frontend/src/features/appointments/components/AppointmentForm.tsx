@@ -6,6 +6,12 @@ import { capital, phone, toInput, wallClock } from "../../../lib/format";
 import { SECTOR_LOOK, type SectorId } from "../../../theme/sectors";
 import { useWorkspace } from "../context";
 
+function hash(text: string): string {
+  let value = 0;
+  for (const c of text) value = (value * 31 + c.charCodeAt(0)) | 0;
+  return String(value >>> 0);
+}
+
 function tomorrow(hour: number) {
   const d = new Date();
   d.setDate(d.getDate() + 1);
@@ -41,14 +47,15 @@ export function AppointmentForm({ item, onClose }: { item?: Appointment; onClose
       minutes: Number(form.get("minutes")),
     };
     // The same key when the same values are sent again, a new one when they change.
-    const attempt = `${key}-${[start, values.staff, values.minutes].join("|")}`.slice(0, 100);
+    const attempt = `${key}-${JSON.stringify([start, values])}`;
+    const short = attempt.length > 100 ? `${key}-${hash(attempt)}` : attempt;
     setBusy(true);
     setError("");
     try {
       if (item) {
         await unwrap(
           api.PATCH("/appointments/{appointment_id}", {
-            params: { path: { appointment_id: item.id }, ...idempotency(newKey()) },
+            params: { path: { appointment_id: item.id }, ...idempotency(short) },
             // Only a changed time moves the booking.
             body: { ...values, start: start === startValue ? null : start },
           }),
@@ -56,7 +63,7 @@ export function AppointmentForm({ item, onClose }: { item?: Appointment; onClose
       } else {
         await unwrap(
           api.POST("/appointments", {
-            params: idempotency(attempt),
+            params: idempotency(short),
             body: { ...values, sector: sector.sector, start },
           }),
         );

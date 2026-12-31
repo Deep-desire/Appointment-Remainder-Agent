@@ -1,6 +1,7 @@
-"""Signed session tokens for the development login, and role checks.
+"""Who is asking, and what their role allows.
 
-Microsoft Entra sign-in is not built yet, so with real services nobody can sign in.
+Either a session token from the development login, or (when `app.state.entra` is set) an access
+token from Microsoft Entra ID.
 """
 
 import base64
@@ -65,7 +66,11 @@ def current_user(
     request: Request,
     credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer)],
 ) -> User:
-    user = read_token(credentials.credentials, request.app.state.secret) if credentials else None
+    user: User | None = None
+    if credentials and request.app.state.entra:
+        user = request.app.state.entra.user(credentials.credentials)
+    elif credentials:
+        user = read_token(credentials.credentials, request.app.state.secret)
     if not user:
         raise HTTPException(401, "Sign in to continue.")
     return user

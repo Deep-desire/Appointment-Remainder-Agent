@@ -1,8 +1,17 @@
 import { useCallback, useEffect, useState, type CSSProperties } from "react";
 
-import { api, unwrap, type Appointment, type Sector } from "../api/client";
+import {
+  api,
+  unwrap,
+  type Appointment,
+  type Business,
+  type BusinessChange,
+  type Sector,
+  type SectorChange,
+} from "../api/client";
 import { SideNav, useCollapsed } from "../components/SideNav";
 import { Pending } from "../components/ui";
+import { Agents } from "../features/agents";
 import { AppointmentDetail } from "../features/appointments/components/AppointmentDetail";
 import { AppointmentForm } from "../features/appointments/components/AppointmentForm";
 import { WorkspaceContext } from "../features/appointments/context";
@@ -13,8 +22,6 @@ import { CallDesk } from "../features/call-desk";
 import { CallHistory } from "../features/call-history";
 import { Dashboard } from "../features/dashboard";
 import { Import } from "../features/import";
-import { Knowledge } from "../features/knowledge";
-import { Scripts } from "../features/scripts";
 import { Settings } from "../features/settings";
 import { useLoad } from "../hooks/useLoad";
 import { useRoute, type Route } from "../hooks/useRoute";
@@ -28,8 +35,7 @@ const LABELS: Record<Route, string> = {
   import: "Import and sync",
   "call-desk": "Call desk",
   "call-history": "Call history",
-  knowledge: "Knowledge base",
-  scripts: "Greetings and scripts",
+  agents: "AI agents",
   settings: "Settings",
 };
 
@@ -65,6 +71,7 @@ export function Workspace({ signedIn, onSignOut }: { signedIn: SignedIn; onSignO
     ),
   );
   const { reload } = appointments;
+  const business = useLoad<Business>(useCallback(() => unwrap(api.GET("/business")), []));
 
   useEffect(() => {
     document.title = `${LABELS[route]} - Appointment Reminder Agent`;
@@ -76,7 +83,8 @@ export function Workspace({ signedIn, onSignOut }: { signedIn: SignedIn; onSignO
     return () => clearTimeout(timer);
   }, [toast]);
 
-  const sector = sectors.data?.find((s) => s.sector === sectorId);
+  const all = sectors.data;
+  const sector = all?.find((s) => s.sector === sectorId);
   if (!sector)
     return (
       <main>
@@ -85,6 +93,34 @@ export function Workspace({ signedIn, onSignOut }: { signedIn: SignedIn; onSignO
     );
 
   const look = SECTOR_LOOK[sectorId];
+  const colour = business.data?.brand_colour;
+
+  async function saveSector(change: SectorChange | null, message: string) {
+    try {
+      if (change)
+        await unwrap(
+          api.PUT("/sectors/{sector}", {
+            params: { path: { sector: sectorId } },
+            body: change,
+          }),
+        );
+      setToast(message);
+      sectors.reload();
+      reload();
+    } catch (problem) {
+      setToast((problem as Error).message);
+    }
+  }
+
+  async function saveBusiness(change: BusinessChange) {
+    try {
+      await unwrap(api.PUT("/business", { body: change }));
+      setToast("Saved.");
+      business.reload();
+    } catch (problem) {
+      setToast((problem as Error).message);
+    }
+  }
   const list = appointments.data ?? [];
   const needs = list.filter((a) => a.team_reason).length;
   const changed = (message: string) => {
@@ -101,8 +137,7 @@ export function Workspace({ signedIn, onSignOut }: { signedIn: SignedIn; onSignO
     import: <Import />,
     "call-desk": <CallDesk />,
     "call-history": <CallHistory />,
-    knowledge: <Knowledge />,
-    scripts: <Scripts />,
+    agents: <Agents />,
     settings: <Settings />,
   };
 
@@ -111,6 +146,10 @@ export function Workspace({ signedIn, onSignOut }: { signedIn: SignedIn; onSignO
       value={{
         sector,
         canWrite: session.role !== "viewer",
+        isAdmin: session.role === "admin",
+        business: business.data,
+        saveBusiness,
+        saveSector,
         appointments: list,
         open: (id) => setDialog({ kind: "detail", id }),
         add: () => setDialog({ kind: "add" }),
@@ -121,8 +160,8 @@ export function Workspace({ signedIn, onSignOut }: { signedIn: SignedIn; onSignO
         className={`shell${collapsed ? " collapsed" : ""}${menu ? " menu-open" : ""}`}
         style={
           {
-            "--pur": look.col,
-            "--deep": look.deep,
+            "--pur": colour || look.col,
+            "--deep": colour || look.deep,
             "--pur2": look.tint,
             "--hi": look.hi,
           } as CSSProperties
@@ -138,6 +177,7 @@ export function Workspace({ signedIn, onSignOut }: { signedIn: SignedIn; onSignO
           current={route}
           sector={sectorId}
           business={sector.business}
+          logo={business.data?.logo}
           sectorLabel={sector.label}
           collapsed={collapsed}
           onToggle={toggle}
@@ -162,11 +202,13 @@ export function Workspace({ signedIn, onSignOut }: { signedIn: SignedIn; onSignO
           <label>
             Sector
             <select value={sectorId} onChange={(e) => setSectorId(e.target.value as SectorId)}>
-              {sectors.data?.map((s) => (
-                <option key={s.sector} value={s.sector}>
-                  {s.label}
-                </option>
-              ))}
+              {all
+                ?.filter((s) => s.enabled || s.sector === sectorId)
+                .map((s) => (
+                  <option key={s.sector} value={s.sector}>
+                    {s.label}
+                  </option>
+                ))}
             </select>
           </label>
           <span className="sp" />

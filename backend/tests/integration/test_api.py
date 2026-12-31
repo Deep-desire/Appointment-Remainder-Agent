@@ -16,10 +16,12 @@ IST = ZoneInfo("Asia/Kolkata")
 
 
 def at(days: int, hour: int = 11) -> str:
-    """A local wall-clock time some days ahead, never a Sunday."""
-    day = datetime.now(IST).date() + timedelta(days=days)
-    if day.weekday() == 6:
+    """A local wall-clock time `days` working days ahead. Sundays do not count, so that
+    different numbers are always different dates."""
+    day = datetime.now(IST).date()
+    while days:
         day += timedelta(days=1)
+        days -= day.weekday() != 6
     return f"{day.isoformat()}T{hour:02d}:00"
 
 

@@ -59,3 +59,22 @@ def test_library_request_logs_are_switched_off() -> None:
     configure_logging()
     for name in ("azure.cosmos._cosmos_http_logging_policy", "httpx2"):
         assert not logging.getLogger(name).isEnabledFor(logging.INFO)
+
+
+def test_the_voice_library_logs_through_the_same_filter(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    from loguru import logger
+
+    root = logging.getLogger()
+    before = root.handlers[:], root.level
+    try:
+        configure_logging()
+        logger.debug("a caller said something private")
+        logger.warning("could not reach +919876543210")
+        printed = capsys.readouterr()
+    finally:
+        root.handlers, root.level = before
+    everything = printed.out + printed.err
+    assert "private" not in everything
+    assert "[phone]" in printed.out and "43210" not in everything

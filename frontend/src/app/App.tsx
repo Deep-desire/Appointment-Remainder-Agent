@@ -2,6 +2,7 @@ import { useCallback, useState } from "react";
 
 import { setAuth } from "../api/client";
 import { SignIn, type SignedIn } from "../features/auth";
+import { accessToken, signOutRedirect } from "../lib/entra";
 import { Workspace } from "./Workspace";
 
 const KEY = "session";
@@ -28,10 +29,18 @@ export function App() {
     setSignedIn(value);
   }, []);
 
-  setAuth(signedIn?.session.token ?? "", () => remember(null));
+  const entra = signedIn?.entra;
+  setAuth(entra ? () => accessToken(entra) : (signedIn?.session.token ?? ""), () => remember(null));
+
+  function signOut() {
+    if (!entra) return remember(null);
+    // Stay on this screen until Microsoft takes over, or the sign-in page would sign us back in.
+    sessionStorage.removeItem(KEY);
+    void signOutRedirect(entra);
+  }
 
   return signedIn ? (
-    <Workspace signedIn={signedIn} onSignOut={() => remember(null)} />
+    <Workspace signedIn={signedIn} onSignOut={signOut} />
   ) : (
     <SignIn onSignedIn={remember} />
   );

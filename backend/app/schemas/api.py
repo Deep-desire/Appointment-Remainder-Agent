@@ -4,8 +4,12 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, NaiveDatetime
 
 from app.core.auth import Role
-from app.domain.appointments import Source, Status
+from app.domain.agents import Agent, AgentDraft
+from app.domain.appointments import Language, Source, Status
 from app.domain.outcomes import Resolution
+from app.domain.scripts import ScriptKind
+from app.domain.sectors import Day, Faq, Retries, Service
+from app.domain.sectors import Spoken as ScriptText
 from app.domain.slots import MAX_MINUTES
 
 
@@ -131,3 +135,186 @@ class GoogleStatus(BaseModel):
 
 class CalendarSettings(_Request):
     write_back: bool
+
+
+class SectorChange(_Request):
+    """Only what is given changes."""
+
+    enabled: bool | None = None
+    business: str | None = Field(default=None, min_length=1, max_length=120)
+    place: str | None = Field(default=None, max_length=300)
+    lead_hours: int | None = None
+    booking_hours: tuple[int, int] | None = None
+    open_days: tuple[Day, ...] | None = None
+    calling_hours: tuple[int, int] | None = None
+    calling_days: tuple[Day, ...] | None = None
+    retries: Retries | None = None
+    identity_check: bool | None = None
+    languages: tuple[Language, ...] | None = None
+    staff: tuple[str, ...] | None = None
+    scripts: dict[ScriptKind, ScriptText] | None = None
+    services: tuple[Service, ...] | None = None
+    faqs: tuple[Faq, ...] | None = None
+
+
+class Question(_Request):
+    sector: str
+    question: str = Field(min_length=1, max_length=500)
+
+
+class AnswerTest(BaseModel):
+    answer: str | None
+    source: str | None
+
+
+class DocumentView(BaseModel):
+    id: str
+    sector: str
+    name: str
+    enabled: bool
+    uploaded_at: datetime
+    characters: int
+
+
+class DocumentSwitch(_Request):
+    enabled: bool
+
+
+class BusinessChange(_Request):
+    agent_name: str | None = None
+    voice_speed: float | None = None
+    auto_calling: bool | None = None
+    max_concurrent_calls: int | None = None
+    daily_call_cap: int | None = None
+    brand_colour: str | None = None
+    logo: str | None = None
+
+
+class CustomerChange(_Request):
+    name: str = Field(min_length=1, max_length=120)
+    phone: str = Field(default="", max_length=40)
+    email: str = Field(default="", max_length=200)
+    language: Language | None = None
+
+
+class Reschedule(_Request):
+    start: NaiveDatetime
+
+
+class NewCall(_Request):
+    appointment_id: str
+
+
+class Spoken(_Request):
+    text: str = Field(min_length=1, max_length=500)
+
+
+class LiveCallView(BaseModel):
+    id: str
+    appointment_id: str
+    sector: str
+    name: str
+    service: str
+    started_at: datetime
+    stage: str
+    ended: bool
+    transcript: list[tuple[str, str]]
+
+
+class CallDesk(BaseModel):
+    live: list[LiveCallView]
+    queue: list[AppointmentView]
+    auto_calling: bool
+    simulated: bool
+
+
+class ImportRow(_Request):
+    uid: str = Field(min_length=1, max_length=200)
+    source: Source
+    name: str = Field(max_length=120)
+    phone: str = Field(default="", max_length=40)
+    email: str = Field(default="", max_length=200)
+    service: str = Field(min_length=1, max_length=120)
+    staff: str = Field(default="", max_length=120)
+    start: NaiveDatetime | None = None
+    time_zone: str
+    minutes: int = Field(gt=0, le=MAX_MINUTES)
+    flags: list[str] = Field(default_factory=list)
+    can_import: bool = False
+
+
+class ImportRequest(_Request):
+    rows: list[ImportRow] = Field(max_length=500)
+    sector: str
+
+
+class ImportResult(BaseModel):
+    added: int
+    updated: int
+    skipped: int
+
+
+class SignInConfig(BaseModel):
+    mode: Literal["dev", "entra"]
+    tenant_id: str | None = None
+    client_id: str | None = None
+
+
+class VoiceView(BaseModel):
+    id: str
+    name: str
+    accent: str
+    style: str
+
+
+class PresetView(BaseModel):
+    id: str
+    title: str
+    agent: AgentDraft
+
+
+class AgentList(BaseModel):
+    agents: list[Agent]
+    outgoing: str | None
+    incoming: str | None
+    voices: dict[str, list[VoiceView]]
+    presets: list[PresetView]
+    capabilities: list[str]
+    ai_help: bool
+
+
+class Assignments(BaseModel):
+    outgoing: str | None
+    incoming: str | None
+
+
+class DraftRequest(BaseModel):
+    description: str = Field(min_length=3, max_length=500)
+
+
+class DraftSuggestion(BaseModel):
+    name: str
+    description: str
+    role: str
+    objective: str
+    greeting: str
+    instructions: str
+
+
+class ImproveRequest(BaseModel):
+    instructions: str = Field(min_length=1, max_length=8000)
+    request: str = Field(min_length=1, max_length=500)
+
+
+class Instructions(BaseModel):
+    instructions: str
+
+
+class VoiceSample(BaseModel):
+    voice: str
+    text: str = Field(default="", max_length=200)
+
+
+class ExtractedText(BaseModel):
+    name: str
+    text: str

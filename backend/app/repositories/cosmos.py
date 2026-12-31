@@ -2,7 +2,7 @@
 
 Every document carries `tenantId`, the partition key. Bookings and slot locks share the
 `appointments` container so that one transactional batch can save both. Customers and
-opted-out numbers are in `customers`; connections and settings are in `config`.
+opted-out numbers are in `customers`. `config`, `knowledge`, `calls` and `audit` hold plain items.
 """
 
 from collections.abc import Collection
@@ -52,11 +52,15 @@ class CosmosStore:
         tenant_id: str,
         *,
         config: Any,
+        others: dict[str, Any] | None = None,
         client: CosmosClient | None = None,
     ) -> None:
         self.appointments = appointments
         self.customers = customers
-        self.config = config
+        others = others or {}
+        self.containers = {
+            kind: others.get(kind, config) for kind in ("config", "knowledge", "calls", "audit")
+        }
         self.tenant_id = tenant_id
         self._client = client
 
@@ -64,7 +68,8 @@ class CosmosStore:
         """Fail early if the account, key, database or a container is wrong."""
         await self.appointments.read()
         await self.customers.read()
-        await self.config.read()
+        for container in self.containers.values():
+            await container.read()
 
     async def close(self) -> None:
         if self._client:
@@ -188,17 +193,48 @@ class CosmosStore:
     async def is_opted_out(self, phone: str) -> bool:
         return await self._read(self.customers, _optout_id(phone)) is not None
 
+    async def get_item(self, kind: str, ident: str) -> dict[str, Any] | None:
+        found = await self._read(self.containers[kind], ident)
+        old = found and kind == "config" and found["type"] == "setting"
+        return found["value"] if found and (old or found["type"] == kind) else None
+
+    async def put_item(self, kind: str, ident: str, value: dict[str, Any]) -> None:
+        document = {"id": ident, "tenantId": self.tenant_id, "type": kind, "value": value}
+        await self.containers[kind].upsert_item(document)
+
+    async def delete_item(self, kind: str, ident: str) -> None:
+        with suppress(CosmosResourceNotFoundError):
+            await self.containers[kind].delete_item(ident, partition_key=self.tenant_id)
+
+    async def list_items(self, kind: str) -> list[dict[str, Any]]:
+        items = self.containers[kind].query_items(
+            "SELECT * FROM c WHERE c.type = @type",
+            parameters=[{"name": "@type", "value": kind}],
+            partition_key=self.tenant_id,
+        )
+        return [item["value"] async for item in items]
+
     async def get_document(self, name: str) -> dict[str, Any] | None:
-        found = await self._read(self.config, name)
-        return found["value"] if found else None
+        return await self.get_item("config", name)
 
     async def save_document(self, name: str, value: dict[str, Any]) -> None:
-        document = {"id": name, "tenantId": self.tenant_id, "type": "setting", "value": value}
-        await self.config.upsert_item(document)
+        await self.put_item("config", name, value)
 
     async def delete_document(self, name: str) -> None:
+        await self.delete_item("config", name)
+
+    async def list_customers(self) -> list[Customer]:
+        items = self.customers.query_items(
+            "SELECT * FROM c WHERE c.type = @type",
+            parameters=[{"name": "@type", "value": "customer"}],
+            partition_key=self.tenant_id,
+        )
+        fields = Customer.model_fields
+        return [Customer(**{k: v for k, v in i.items() if k in fields}) async for i in items]
+
+    async def delete_customer(self, customer_id: str) -> None:
         with suppress(CosmosResourceNotFoundError):
-            await self.config.delete_item(name, partition_key=self.tenant_id)
+            await self.customers.delete_item(customer_id, partition_key=self.tenant_id)
 
 
 def open_cosmos(settings: Settings) -> CosmosStore:
@@ -214,5 +250,8 @@ def open_cosmos(settings: Settings) -> CosmosStore:
         database.get_container_client("customers"),
         settings.tenant_id,
         config=database.get_container_client("config"),
+        others={
+            name: database.get_container_client(name) for name in ("knowledge", "calls", "audit")
+        },
         client=client,
     )

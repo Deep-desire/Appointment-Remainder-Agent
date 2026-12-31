@@ -1,7 +1,8 @@
 import { useState } from "react";
 
-import type { Appointment } from "../../api/client";
+import { fetchFile, type Appointment } from "../../api/client";
 import { Empty, Head } from "../../components/ui";
+import { download } from "../../lib/download";
 import { capital, phone } from "../../lib/format";
 import { SECTOR_LOOK, type SectorId } from "../../theme/sectors";
 import { Table } from "./components/Table";
@@ -35,14 +36,25 @@ export function initialFilter(): string {
 }
 
 export function Appointments() {
-  const { sector, appointments, canWrite, add } = useWorkspace();
+  const { sector, appointments, canWrite, add, changed } = useWorkspace();
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState(initialFilter);
   const look = SECTOR_LOOK[sector.sector as SectorId];
   const rows = appointments.filter((a) => matches(a, filter, search));
+  async function exportAll() {
+    try {
+      const file = await fetchFile(`/appointments/export?sector=${sector.sector}`);
+      download(await file.blob(), `${sector.sector}-bookings.xlsx`);
+    } catch (problem) {
+      changed((problem as Error).message);
+    }
+  }
   return (
     <>
       <Head title={capital(look.many)}>
+        <button type="button" className="btn" onClick={() => void exportAll()}>
+          Export to Excel
+        </button>
         {canWrite && (
           <button type="button" className="btn primary" onClick={add}>
             Add {look.one}

@@ -7,8 +7,7 @@ export const ROUTES = [
   "import",
   "call-desk",
   "call-history",
-  "knowledge",
-  "scripts",
+  "agents",
   "settings",
 ] as const;
 

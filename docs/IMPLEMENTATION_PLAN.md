@@ -1,89 +1,62 @@
-# Implementation plan: what remains
+# Implementation plan: status
 
 Status on 30 December 2026. "You" means work only you can do; "Build" means code still to write.
 
-## Done
+A tick means built and tested on this machine. **"Stand-ins"** means tested only against fakes:
+the real service has never been called.
 
-- [x] Foundation: both apps, configuration checks, CI and Docker files (Docker and CI never run)
-- [x] Domain rules: calling times, slot locks, outcomes, opt-out, six sector files
-- [x] API and web app, mock mode: development sign-in, dashboard, calendar, bookings, follow-ups
-- [x] Read-only knowledge base, scripts and settings
+## Done and working in mock mode
 
-## Step 0. Protect the work
+- [x] Custom AI agents on Deepgram Voice Agent: builder, browser test (tried with the real service),
+      use on phone calls (**never tried on a real call**)
+- [x] Foundation, domain rules, six sector files
+- [x] All web screens: dashboard, calendar, appointments, import and sync, call desk, call history,
+      settings; Excel export (the knowledge base and scripts screens were removed on 2026-12-31;
+      their API remains)
+- [x] Call logic in English and Hindi with the clear-"yes" rule and scripted tests
+- [x] Scheduler, retries, calling hours, call limits (queue in memory, so one server only)
+- [x] Cosmos DB storage (tested against the real account)
+- [x] File import; customer list that finds a phone number by email
+- [x] Google Calendar two-way sync (**stand-ins**: connect your account and check it)
 
-- [ ] **You:** create a private GitHub repository
-- [ ] Build: `git init`, first commit, push, fix whatever CI reports
-- [ ] **You:** start the Indian phone number registration with Plivo or Exotel, and get legal advice
-      on automated calling and data protection. Both depend on other people, so start early.
+## Built, not yet proven
 
-## Step 1. Save data and finish the API
+- [x] Real calls: Twilio, Deepgram, Cartesia, Pipecat (**stand-ins**)
+- [x] Plivo calls, incoming calls, Deepgram voices (**stand-ins**)
+- [x] Azure OpenAI for answers the rules do not understand (**stand-ins**)
+- [x] Microsoft Entra sign-in with Admin, Staff and Viewer roles (**stand-ins**)
+- [x] Bicep, release pipeline (the Bicep compiles; **never deployed**)
+- [ ] CI and Docker files have never run (no Docker on this machine, no GitHub repository)
 
-- [ ] **You:** decide whether to recreate Cosmos DB in Central India (it is in West US 2)
-- [x] Build: Cosmos DB repositories, with booking and slot locks in one batch (bookings, customers,
-      opt-outs; turned on with `STORAGE=cosmos`)
-- [ ] Build: audit log, customer list, users
-- [ ] Build: missing endpoints: reschedule, free slots, change sector settings, knowledge base
-- [ ] Build: Microsoft Entra sign-in with Admin, Staff and Viewer roles
-- [ ] **You:** register an app in Entra ID and list who gets which role
+## What you need to do
 
-**Done when:** bookings survive a restart and staff sign in with work email.
+- [ ] Restart the backend, then try every screen
+- [ ] Connect Google Calendar on **Import and sync**
+- [ ] Get Twilio, Deepgram and Cartesia keys and a public HTTPS tunnel; make a test call (README)
+- [ ] Register the Entra app and list who gets which role
+- [ ] Have a Hindi speaker review the scripts and fixed lines
+- [ ] Create a GitHub repository and push, then fix whatever CI reports
+- [ ] Azure subscription; decide the Cosmos DB region (now West US 2, design says Central India)
+- [ ] Start the Indian phone number registration and get legal advice on automated calling
+- [ ] Replace sample business names, addresses, FAQ answers and prices
 
-## Step 2. Voice agent
+## Not built
 
-- [ ] Build: call flow (identity, confirm, reschedule, cancel, questions) and the clear-"yes" check
-- [ ] Build: wrong number, call back, opt-out, emergency, three misunderstandings, voicemail
-- [ ] Build: answers from the knowledge base only; dates and times spoken in Hindi and English
-- [ ] Build: text-only call simulator with scripted tests for every path
-- [ ] Build: Pipecat with Deepgram, Cartesia, Azure OpenAI and Twilio; delay logged on every turn
-- [ ] Build: single-use audio tokens, webhook signature checks, one command for a test call
-- [ ] **You:** vendor keys, a public HTTPS tunnel, your number in `ALLOWED_TEST_NUMBERS`
-- [ ] **You:** have a Hindi speaker review the scripts
+- Service Bus queue (needed before running more than one server)
+- Transfer of a live call to a person (the app records a call-back task instead)
+- A spoken prompt when the customer stays silent
+- Automatic fallback between speech providers; Exotel connector
+- Application Insights metrics and alerts (logs go to Log Analytics)
+- Call recording (off until consent and retention are agreed)
+- Staff management screen; choosing which Google calendar and how often to check
+- Google token in Key Vault (it is encrypted in the `config` container)
 
-**Done when:** a call to your phone confirms, reschedules and cancels, and the app shows the result.
-The simulator and tests need no keys.
-
-## Step 3. Automatic calling
-
-- [ ] Build: scheduler, dispatcher and Service Bus queue
-- [ ] Build: retries, calling hours, concurrent call limit, daily spend cap
-- [ ] **You:** expected calls per day
-
-**Done when:** due calls go out without anyone clicking.
-
-## Step 4. Finish the web app
-
-- [ ] Call desk: live calls, queue, live transcript, end call, stop queue, automatic calling on/off
-- [ ] Call history with transcripts; "Call now" buttons
-- [ ] Knowledge base: add and edit, upload documents, test an answer
-- [ ] Scripts: edit, preview, listen, upload, download, restore
-- [ ] Settings: sectors on/off, logo and colour, call rules, staff, agent voice, users
-- [ ] Export bookings to Excel
-- [ ] Accessibility and responsive check of every new screen
-
-## Step 5. Google Calendar and file import
-
-- [ ] Build: Excel, CSV and .ics upload with preview (past, duplicate, missing phone, bad date)
-- [ ] Build: customer list that finds a phone number by email
-- [x] Build: Google sign-in and incremental sync (main calendar)
-- [x] Build: write-back of new, moved and cancelled bookings (a setting, off by default)
-- [ ] Build: choosing a calendar, how often to check
-- [ ] Build: move the Google token to Key Vault (now encrypted in the `config` container)
-- [x] **You:** create a Google OAuth client, enable the Calendar API, add a test user
-
-## Step 6. Deployment
-
-- [ ] Build: Bicep for Container Apps, Static Web Apps, Cosmos DB, Service Bus, Key Vault
-- [ ] Build: release pipeline for dev, staging and production; monitoring and alerts
-- [ ] Build: Azure Speech as fallback; Plivo (or Exotel) connector
-- [ ] **You:** Azure subscription access; confirm where Deepgram, Cartesia and the phone provider
-      process data
-
-## Step 7. Pilot
+## Before going live
 
 - [ ] Real phone tests: noise, interruptions, silence, voicemail, wrong person, weak network
-- [ ] Reply starts in under 1.0 s typically and 1.8 s at the 95th percentile
-- [ ] No booking changes without a clear "yes"; opted-out numbers are never called
-- [ ] **You:** replace sample business names, addresses, FAQ answers and prices
+- [ ] Reply starts in under 1.0 s typically and 1.8 s at the 95th percentile. Only the processing
+      time is recorded so far, not the time the customer waits.
+- [ ] Independent code review and security review
 
 ## Still to decide
 
@@ -91,9 +64,3 @@ The simulator and tests need no keys.
 2. Whether to record calls, and how long to keep transcripts.
 3. Plivo, or does the client already use Exotel?
 4. Target date and team size.
-
-## Known weak points to fix on the way
-
-- A refused new booking leaves an unused customer record behind (step 1).
-- A retried edit is not recognised as the same request (step 1).
-- No independent code review or security review has been done yet (before step 6).

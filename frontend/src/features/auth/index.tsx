@@ -1,8 +1,9 @@
-import { useState, type CSSProperties, type FormEvent } from "react";
+import { useEffect, useState, type CSSProperties, type FormEvent } from "react";
 
-import { api, unwrap, type Session } from "../../api/client";
+import { api, setAuth, unwrap, type Session } from "../../api/client";
 import logo from "../../assets/logo.png";
 import { SectorIcon } from "../../components/ui";
+import { accessToken, signInRedirect, type EntraApp } from "../../lib/entra";
 import { SECTOR_LOOK, type SectorId } from "../../theme/sectors";
 
 const SECTOR_NAMES: Record<SectorId, string> = {
@@ -14,11 +15,38 @@ const SECTOR_NAMES: Record<SectorId, string> = {
   home: "Home services",
 };
 
-export type SignedIn = { session: Session; sector: SectorId };
+export type SignedIn = { session: Session; sector: SectorId; entra?: EntraApp };
+
+// The sector picked before leaving for Microsoft's sign-in page.
+const PICKED = "sector";
 
 export function SignIn({ onSignedIn }: { onSignedIn: (value: SignedIn) => void }) {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+
+  // Null until the server says it wants work-email sign-in.
+  const [entra, setEntra] = useState<EntraApp | null>(null);
+
+  useEffect(() => {
+    let current = true;
+    async function check() {
+      const config = await unwrap(api.GET("/auth/config"));
+      if (config?.mode !== "entra" || !config.tenant_id || !config.client_id) return;
+      const app = { tenantId: config.tenant_id, clientId: config.client_id };
+      if (current) setEntra(app);
+      // Are we coming back from Microsoft, already signed in?
+      const value = await accessToken(app);
+      if (!value || !current) return;
+      setAuth(value);
+      const me = await unwrap(api.GET("/me"));
+      const sector = (sessionStorage.getItem(PICKED) ?? "hospital") as SectorId;
+      onSignedIn({ session: { ...me, token: "" }, sector, entra: app });
+    }
+    check().catch((problem: Error) => current && setError(problem.message));
+    return () => {
+      current = false;
+    };
+  }, [onSignedIn]);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -26,6 +54,11 @@ export function SignIn({ onSignedIn }: { onSignedIn: (value: SignedIn) => void }
     setBusy(true);
     setError("");
     try {
+      if (entra) {
+        sessionStorage.setItem(PICKED, String(form.get("sector")));
+        await signInRedirect(entra);
+        return;
+      }
       const session = await unwrap(
         api.POST("/auth/dev-login", {
           body: {
@@ -54,7 +87,7 @@ export function SignIn({ onSignedIn }: { onSignedIn: (value: SignedIn) => void }
           </li>
           <li>
             <b>Pick your sector.</b>
-            The colours, wording, knowledge base and greetings change to suit it.
+            The colours and wording change to suit it.
           </li>
           <li>
             <b>Let the agent call.</b>
@@ -68,24 +101,28 @@ export function SignIn({ onSignedIn }: { onSignedIn: (value: SignedIn) => void }
           <small>Appointment Reminder Agent</small>
         </div>
         <h2>Sign in</h2>
-        <label>
-          Registered email
-          <input
-            name="email"
-            type="email"
-            required
-            autoComplete="email"
-            placeholder="you@business.com"
-          />
-        </label>
-        <label>
-          Role
-          <select name="role" defaultValue="admin">
-            <option value="admin">Admin</option>
-            <option value="staff">Staff</option>
-            <option value="viewer">Viewer</option>
-          </select>
-        </label>
+        {!entra && (
+          <>
+            <label>
+              Registered email
+              <input
+                name="email"
+                type="email"
+                required
+                autoComplete="email"
+                placeholder="you@business.com"
+              />
+            </label>
+            <label>
+              Role
+              <select name="role" defaultValue="admin">
+                <option value="admin">Admin</option>
+                <option value="staff">Staff</option>
+                <option value="viewer">Viewer</option>
+              </select>
+            </label>
+          </>
+        )}
         <fieldset className="pick">
           <legend>Sector</legend>
           {(Object.keys(SECTOR_LOOK) as SectorId[]).map((id) => (
@@ -102,14 +139,16 @@ export function SignIn({ onSignedIn }: { onSignedIn: (value: SignedIn) => void }
           ))}
         </fieldset>
         <button className="btn primary" disabled={busy}>
-          Continue
+          {entra ? "Sign in with your work email" : "Continue"}
         </button>
         {error && (
           <p className="err" role="alert">
             {error}
           </p>
         )}
-        <p className="mute">Development sign-in: no password. It only works in mock mode.</p>
+        {!entra && (
+          <p className="mute">Development sign-in: no password. It only works in mock mode.</p>
+        )}
       </form>
     </main>
   );

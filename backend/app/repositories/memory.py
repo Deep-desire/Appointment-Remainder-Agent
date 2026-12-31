@@ -17,7 +17,7 @@ class MemoryStore:
         self._customers: dict[str, Customer] = {}
         self._locks: dict[str, str] = {}  # lock ID -> appointment ID
         self._opted_out: dict[str, datetime] = {}
-        self._documents: dict[str, dict[str, Any]] = {}
+        self._items: dict[tuple[str, str], dict[str, Any]] = {}
 
     async def check(self) -> None:
         pass
@@ -73,11 +73,29 @@ class MemoryStore:
     async def is_opted_out(self, phone: str) -> bool:
         return phone in self._opted_out
 
+    async def get_item(self, kind: str, ident: str) -> dict[str, Any] | None:
+        return self._items.get((kind, ident))
+
+    async def put_item(self, kind: str, ident: str, value: dict[str, Any]) -> None:
+        self._items[kind, ident] = dict(value)
+
+    async def delete_item(self, kind: str, ident: str) -> None:
+        self._items.pop((kind, ident), None)
+
+    async def list_items(self, kind: str) -> list[dict[str, Any]]:
+        return [value for (found, _), value in self._items.items() if found == kind]
+
     async def get_document(self, name: str) -> dict[str, Any] | None:
-        return self._documents.get(name)
+        return await self.get_item("config", name)
 
     async def save_document(self, name: str, value: dict[str, Any]) -> None:
-        self._documents[name] = dict(value)
+        await self.put_item("config", name, value)
 
     async def delete_document(self, name: str) -> None:
-        self._documents.pop(name, None)
+        await self.delete_item("config", name)
+
+    async def list_customers(self) -> list[Customer]:
+        return list(self._customers.values())
+
+    async def delete_customer(self, customer_id: str) -> None:
+        self._customers.pop(customer_id, None)

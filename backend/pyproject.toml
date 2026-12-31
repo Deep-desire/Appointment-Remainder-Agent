@@ -9,13 +9,24 @@ requires-python = ">=3.11"
 dependencies = [
     "fastapi==0.170.5",
     "uvicorn[standard]==0.58.0",
+    "websockets==17.4",
     "pydantic==2.14.4",
     "pydantic-settings==2.16.4",
     "pyyaml==6.0.5",
     "httpx2==2.18.4",
+    "python-multipart==0.0.37",
+    "openpyxl==3.1.5",
+    "python-docx==1.2.0",
+    "pypdf==7.4.2",
+    "icalendar==7.3.3",
+    "pyjwt[crypto]==2.15.1",
     "cryptography==51.0.1",
     "azure-cosmos[aio]==4.17.2",
     "tzdata==2026.6",
+    "loguru==0.7.3",
+    "pipecat-ai[websocket,deepgram,cartesia]==1.19.0",
+    "plivo==4.64.0",
+    "twilio==9.14.1",
 ]
 
 [project.optional-dependencies]
@@ -25,6 +36,7 @@ dev = [
     "ruff==0.17.8",
     "mypy==2.5.0",
     "types-PyYAML==6.0.12.20261230",
+    "types-openpyxl==3.1.5.20261230",
 ]
 
 [tool.setuptools.packages.find]
@@ -51,3 +63,7 @@ select = ["E", "F", "W", "I", "UP", "B", "SIM", "RUF", "S"]
 strict = true
 plugins = ["pydantic.mypy"]
 files = ["app", "scripts", "tests"]
+
+[[tool.mypy.overrides]]
+module = ["twilio.*", "plivo.*"]
+ignore_missing_imports = true

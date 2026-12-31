@@ -9,6 +9,10 @@ import re
 import sys
 from collections.abc import Iterable
 from datetime import UTC, datetime
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from loguru import Message
 
 _PHONE = re.compile(
     r"(?:\+|%2[Bb])\d(?:[ -]?\d){7,14}"  # international, plain or URL-encoded
@@ -19,11 +23,16 @@ _PHONE = re.compile(
 _ONE_TIME = re.compile(r"([?&](?:code|state)=)[^&\s\"]+")
 
 
+# The single-use token in a Plivo audio stream's address.
+_STREAM_TOKEN = re.compile(r"(/media/plivo/[^/\s\"]+/)[^/\s\"?]+")
+
+
 def redact(text: str, secrets: Iterable[str] = ()) -> str:
     for secret in secrets:
         if secret:
             text = text.replace(secret, "[secret]")
-    return _PHONE.sub("[phone]", _ONE_TIME.sub(r"\1[hidden]", text))
+    text = _STREAM_TOKEN.sub(r"\1[hidden]", _ONE_TIME.sub(r"\1[hidden]", text))
+    return _PHONE.sub("[phone]", text)
 
 
 class RedactingJsonFormatter(logging.Formatter):
@@ -61,3 +70,16 @@ def configure_logging(secrets: Iterable[str] = (), level: int = logging.INFO) ->
         logger = logging.getLogger(name)
         logger.handlers = []
         logger.propagate = True
+    _capture_voice_library_logs()
+
+
+def _capture_voice_library_logs() -> None:
+    """Pipecat logs through loguru, and at DEBUG it prints what callers said."""
+    from loguru import logger
+
+    def forward(message: "Message") -> None:
+        record = message.record
+        logging.getLogger("pipecat").log(record["level"].no, "%s", record["message"])
+
+    logger.remove()
+    logger.add(forward, level="WARNING", format="{message}", backtrace=False, diagnose=False)

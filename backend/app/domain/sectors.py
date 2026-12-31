@@ -65,6 +65,7 @@ class SectorConfig(_Part):
     services: tuple[Service, ...]
     faqs: tuple[Faq, ...]
     staff: tuple[str, ...] = ()
+    enabled: bool = True  # an off sector is hidden and never called
 
     @model_validator(mode="after")
     def _check(self) -> Self:

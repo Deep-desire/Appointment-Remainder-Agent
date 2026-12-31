@@ -236,7 +236,7 @@ def test_bookings_made_in_the_app_reach_google(client: TestClient, google: FakeG
     connect(client)
     Api(client).book(name="Before")  # made before the switch: sent when it is switched on
     assert write_back(client).json()["write_back"] is True
-    Api(client).book(name="After", start=timed(4)["dateTime"][:16])
+    Api(client).book(name="After", start=timed(9)["dateTime"][:16])
     assert sorted(e["summary"] for e in google.calendar.values()) == [
         "Teeth cleaning - After",
         "Teeth cleaning - Before",

@@ -81,9 +81,10 @@ async function signIn() {
 test("signs in and shows the dashboard with the token sent", async () => {
   const calls = server();
   await signIn();
-  expect(screen.getByRole("navigation", { name: "Main" })).toHaveTextContent(
-    "Greetings and scripts",
-  );
+  const menu = screen.getByRole("navigation", { name: "Main" });
+  expect(menu).toHaveTextContent("Call history");
+  expect(menu).not.toHaveTextContent("Knowledge base");
+  expect(menu).not.toHaveTextContent("Greetings and scripts");
   expect(screen.getAllByText("Wrong number").length).toBeGreaterThan(0);
   const dashboardCall = calls.find((c) => c.url.includes("/dashboard"));
   expect(dashboardCall?.headers.get("Authorization")).toBe("Bearer t");

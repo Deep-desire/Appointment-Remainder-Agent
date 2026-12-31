@@ -1,10 +1,11 @@
 import { useCallback, useState } from "react";
 
 import { api, unwrap, type GoogleStatus } from "../../api/client";
-import { Empty, Head, Pending } from "../../components/ui";
+import { Head, Pending } from "../../components/ui";
 import { useLoad } from "../../hooks/useLoad";
 import { when } from "../../lib/format";
 import { useWorkspace } from "../appointments/context";
+import { FileImport } from "./components/FileImport";
 
 const zone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
 
@@ -118,11 +119,7 @@ export function Import() {
           </p>
         )}
       </section>
-      <section className="card">
-        <Empty title="File import is not built yet">
-          <p>Excel, CSV and .ics files.</p>
-        </Empty>
-      </section>
+      <FileImport />
     </>
   );
 }

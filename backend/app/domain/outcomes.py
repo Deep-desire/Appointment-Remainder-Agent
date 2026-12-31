@@ -44,6 +44,9 @@ class CallRecord(Record):
     id: str
     tenant_id: str
     appointment_id: str
+    sector: str = ""
+    name: str = ""
+    direction: str = "outbound"  # or "incoming"
     started_at: UtcDatetime
     ended_at: UtcDatetime
     outcome: Outcome
