@@ -8,6 +8,7 @@ from typing import Any
 import pytest
 
 from app.agent import voice_agent
+from app.api.plivo_webhooks import hangup_reason
 from app.domain.appointments import Status
 from tests.conversations.test_custom_agent import AGENT, Call
 
@@ -217,3 +218,166 @@ def test_newer_models_are_asked_not_to_reason() -> None:
     newer = voice_agent.Model(LLM.url, LLM.key, "gpt-6-luna")
     assert voice_agent._provider(newer)["reasoning_mode"] == "none"
     assert "reasoning_mode" not in voice_agent._provider(LLM)
+
+
+def quick(**more: Any) -> dict[str, Any]:
+    return {"silence_seconds": 0.1, "final_wait_seconds": 0.1, "silence_message": "Hello?", **more}
+
+
+async def test_a_caller_who_is_still_speaking_is_not_silent() -> None:
+    _, deepgram, line, running = await session(**quick())
+    deepgram.says(type="UserStartedSpeaking")
+    await asyncio.sleep(0.4)
+    assert not deepgram.messages("InjectAgentMessage")
+    await stop(line, running)
+
+
+async def test_the_call_is_not_ended_while_a_tool_is_running() -> None:
+    call, deepgram, line, running = await session(**quick())
+
+    async def slow(name: str, args: dict[str, Any]) -> str:
+        await asyncio.sleep(0.4)
+        return "done"
+
+    call.talk.run_tool = slow  # type: ignore[method-assign]
+    ask(deepgram, "check_time", "1")
+    await until(lambda: deepgram.messages("FunctionCallResponse"))
+    assert not deepgram.messages("InjectAgentMessage")
+    await stop(line, running)
+
+
+async def test_waiting_for_the_reply_is_not_silence() -> None:
+    _, deepgram, line, running = await session(**quick())
+    deepgram.hears("user", "I want an appointment")
+    await asyncio.sleep(0.4)
+    assert not deepgram.messages("InjectAgentMessage")
+    await stop(line, running)
+
+
+async def test_words_from_the_caller_start_the_silence_over() -> None:
+    _, deepgram, line, running = await session(**quick(final_wait_seconds=30))
+    await until(lambda: deepgram.messages("InjectAgentMessage"))
+    deepgram.hears("user", "still here")
+    deepgram.inbox.put_nowait(b"reply")
+    await until(lambda: len(deepgram.messages("InjectAgentMessage")) == 2)
+    # Asked again rather than said goodbye.
+    assert deepgram.messages("InjectAgentMessage")[1]["message"] == "Hello?"
+    await stop(line, running)
+
+
+def test_closing_does_not_hold_the_telephone_line_open(monkeypatch: pytest.MonkeyPatch) -> None:
+    seen: dict[str, Any] = {}
+    monkeypatch.setattr(voice_agent, "open_socket", lambda url, **options: seen.update(options))
+    voice_agent.connect("key")
+    assert seen["close_timeout"] <= 1
+
+
+async def test_the_caller_hears_the_agent_while_a_tool_is_running() -> None:
+    call, deepgram, line, running = await session(**quick(final_wait_seconds=30))
+    finished = asyncio.Event()
+
+    async def slow(name: str, args: dict[str, Any]) -> str:
+        await finished.wait()
+        return "done"
+
+    call.talk.run_tool = slow  # type: ignore[method-assign]
+    ask(deepgram, "check_time", "1")
+    deepgram.inbox.put_nowait(b"one moment")
+    deepgram.hears("assistant", "One moment.")
+    await until(lambda: line.played == [b"one moment"])
+    await asyncio.sleep(0.3)  # the filler is long over; the tool is not
+    assert not deepgram.messages("InjectAgentMessage")
+    assert not deepgram.messages("FunctionCallResponse")
+
+    finished.set()
+    await until(lambda: deepgram.messages("FunctionCallResponse"))
+    # What was said during the tool is still taken in, after it.
+    await until(lambda: ("agent", "One moment.") in call.talk.transcript)
+    await stop(line, running)
+
+
+async def test_the_log_shows_how_much_audio_went_each_way(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    caplog.set_level("INFO", logger="app.agent.voice_agent")
+    _, deepgram, line, running = await session()
+    deepgram.inbox.put_nowait(b"a" * 16000)  # two seconds at telephone quality
+    line.inbox.put_nowait(b"c" * 8000)
+    await until(lambda: line.played and b"c" * 8000 in deepgram.sent)
+    await stop(line, running)
+    assert "audio to the caller 2.0 s, from the caller 1.0 s" in caplog.text
+
+
+def test_the_log_says_who_ended_a_call() -> None:
+    form = {"HangupSource": "Caller", "HangupCauseName": "Normal Hangup", "Duration": "3"}
+    assert hangup_reason(form) == "ended by Caller, Normal Hangup, after 3 s"
+    assert hangup_reason({}) == "Plivo gave no reason"
+
+
+def finished(deepgram: Deepgram) -> None:
+    deepgram.says(type="AgentAudioDone")
+
+
+async def test_the_goodbye_is_said_once_by_the_agent() -> None:
+    call, deepgram, _, running = await session()
+    deepgram.hears("user", "no that is all")
+    ask(deepgram, "end_call", "1")
+    await until(lambda: deepgram.messages("FunctionCallResponse"))
+    assert call.talk.closing() in deepgram.messages("FunctionCallResponse")[0]["content"]
+    deepgram.hears("assistant", "Thank you for calling.")
+    finished(deepgram)
+    await asyncio.wait_for(running, 3)
+    assert not deepgram.messages("InjectAgentMessage")
+
+
+async def test_no_second_goodbye_when_the_agent_has_just_said_one() -> None:
+    _, deepgram, _, running = await session()
+    deepgram.hears("user", "no that is all")
+    deepgram.hears("assistant", "Thank you, goodbye.")
+    ask(deepgram, "end_call", "1")
+    await until(lambda: deepgram.messages("FunctionCallResponse"))
+    assert "Say nothing more" in deepgram.messages("FunctionCallResponse")[0]["content"]
+    await asyncio.wait_for(running, 4)  # ends without waiting to hear anything else
+    assert not deepgram.messages("InjectAgentMessage")
+
+
+async def test_the_goodbye_is_said_for_an_agent_that_stays_quiet(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(voice_agent, "CLOSING_WAIT", 0.05)
+    call, deepgram, _, running = await session()
+    deepgram.hears("user", "no that is all")
+    ask(deepgram, "end_call", "1")
+    await until(lambda: deepgram.messages("InjectAgentMessage"))
+    assert deepgram.messages("InjectAgentMessage")[0]["message"] == call.talk.closing()
+    deepgram.hears("assistant", call.talk.closing())
+    finished(deepgram)
+    await asyncio.wait_for(running, 3)
+    assert len(deepgram.messages("InjectAgentMessage")) == 1
+
+
+async def test_the_caller_is_told_to_wait_while_a_slow_tool_runs(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(voice_agent, "FILLER_DELAY", 0.05)
+    call, deepgram, line, running = await session()
+
+    async def slow(name: str, args: dict[str, Any]) -> str:
+        await asyncio.sleep(0.3)
+        return "done"
+
+    call.talk.run_tool = slow  # type: ignore[method-assign]
+    ask(deepgram, "check_time", "1")
+    await until(lambda: deepgram.messages("FunctionCallResponse"))
+    said = [m["type"] for m in deepgram.sent if isinstance(m, dict)]
+    assert said.index("InjectAgentMessage") < said.index("FunctionCallResponse")
+    assert "checking the available" in deepgram.messages("InjectAgentMessage")[0]["message"]
+    await stop(line, running)
+
+
+async def test_nothing_extra_is_said_for_a_quick_tool() -> None:
+    _, deepgram, line, running = await session()
+    ask(deepgram, "check_time", "1")
+    await until(lambda: deepgram.messages("FunctionCallResponse"))
+    assert not deepgram.messages("InjectAgentMessage")
+    await stop(line, running)

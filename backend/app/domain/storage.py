@@ -22,6 +22,8 @@ class BookingStore(Protocol):
 
     async def save_customer(self, customer: Customer) -> None: ...
 
+    async def list_appointments(self, sector: str) -> list[Appointment]: ...
+
     async def appointments_for_staff(
         self, staff_id: str, start: datetime, end: datetime
     ) -> list[Appointment]:

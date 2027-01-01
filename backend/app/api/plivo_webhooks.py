@@ -74,6 +74,7 @@ async def answer(call_id: str, request: Request, form: Form) -> Response:
     call = center.live.get(call_id)
     if not call:
         return _xml(_HANG_UP)
+    logger.info("%s: the call was answered", call_id[:13])
     _provider(center).answered(call_id, form.get("CallUUID", ""))
     return _stream(request.app.state.settings, call)
 
@@ -124,13 +125,17 @@ def _say(words: str) -> Response:
 async def inbound(request: Request, form: Form) -> Response:
     """A call to a business number: ring the person set for it first."""
     settings: Settings = request.app.state.settings
+    logger.info("Incoming call received from Plivo")
     line = await _line(request, form)
     person = line.forward_to
     allowed = settings.app_env is AppEnv.PRODUCTION or person in settings.test_numbers
     if not (person and allowed):
         if not line.answer_with_agent:
+            logger.info("This number does not take calls")
             return _say("This number does not take calls. Goodbye.")
+        logger.info("Nobody to ring first, so the agent answers")
         return await _take_over(request, form, line)
+    logger.info("Ringing the person set for this number for %s seconds", line.ring_seconds)
     base = f"{settings.public_base_url.rstrip('/')}/webhooks/plivo/inbound"
     return _xml(
         f'<Dial timeout="{line.ring_seconds}" action={quoteattr(base + "/after")} '
@@ -151,6 +156,7 @@ async def confirm() -> Response:
 
 @router.post("/inbound/after")
 async def after(request: Request, form: Form) -> Response:
+    logger.info("Ringing the person ended: %s", form.get("DialStatus", "unknown"))
     if form.get("DialStatus") == "completed":  # the person took the call
         return _xml(_HANG_UP)
     line = await _line(request, form)
@@ -165,6 +171,7 @@ async def _take_over(request: Request, form: dict[str, str], line: NumberSetting
     settings: Settings = request.app.state.settings
     call = await center.receive(form.get("From", ""), line.sector, line.agent)
     if not call:
+        logger.warning("All lines are busy; the call was not taken")
         return _say("All our lines are busy. Our team will call you back.")
     uuid = form.get("CallUUID", "")
     _provider(center).answered(call.id, uuid)
@@ -172,9 +179,19 @@ async def _take_over(request: Request, form: dict[str, str], line: NumberSetting
     return _stream(settings, call)
 
 
+def hangup_reason(form: dict[str, str]) -> str:
+    """Who ended the call and why, from what Plivo reports when it is over."""
+    source, cause = form.get("HangupSource"), form.get("HangupCauseName") or form.get("HangupCause")
+    parts = [f"ended by {source}" if source else "", cause or ""]
+    if seconds := form.get("Duration"):
+        parts.append(f"after {seconds} s")
+    return ", ".join(part for part in parts if part) or "Plivo gave no reason"
+
+
 @router.post("/inbound/hangup", status_code=204)
 async def inbound_hangup(request: Request, form: Form) -> None:
     center: CallCenter = request.app.state.calls
     call_id = request.app.state.incoming.pop(form.get("CallUUID", ""), None)
+    logger.info("%s: Plivo says the call %s", (call_id or "call")[:13], hangup_reason(form))
     if call_id and call_id in center.live:
         await center.end(call_id)

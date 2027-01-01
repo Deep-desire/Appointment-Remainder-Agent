@@ -19,12 +19,14 @@ _VARIABLE = re.compile(r"\{([^{}]*)\}")
 CONFIRM = "Confirm appointments"
 RESCHEDULE = "Reschedule appointments"
 CANCEL = "Cancel appointments"
+BOOK = "Book new appointments"
 FAQS = "Answer FAQs"
 CAPABILITIES: tuple[str, ...] = (
     FAQS,
     CONFIRM,
     RESCHEDULE,
     CANCEL,
+    BOOK,
     "Collect customer information",
     "Qualify leads",
     "Handle objections",

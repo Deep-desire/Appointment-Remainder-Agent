@@ -12,7 +12,7 @@ from cryptography.fernet import Fernet, InvalidToken
 
 from app.core.config import Settings
 from app.domain.appointments import Appointment
-from app.domain.booking import BookingService
+from app.domain.booking import BookingError, BookingService
 from app.domain.calendar_sync import (
     LOOK_BACK,
     apply_event,
@@ -121,6 +121,19 @@ class CalendarSync:
             if not state:
                 raise NotReady("Google Calendar is not connected.")
             await self._store.save_document(NAME, {**state, "write_back": on})
+
+    async def refresh(self) -> None:
+        """Read the calendar now, before a time is offered to a caller."""
+        try:
+            if not self.missing and await self.state():
+                logger.info("Reading Google Calendar")
+                await self.sync()
+                logger.info("Google Calendar read")
+            else:
+                logger.info("Google Calendar is not connected; using the app's bookings only")
+        except Exception as error:  # better no booking than a double one
+            logger.warning("Calendar check failed: %s", type(error).__name__)
+            raise BookingError("The calendar could not be read.") from None
 
     async def send_changes(self) -> None:
         """After a change in the app. A failure is kept in the status, not raised."""

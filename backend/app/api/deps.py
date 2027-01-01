@@ -160,8 +160,11 @@ class Data:
 def build_data(settings: Settings) -> Data:
     sectors = load_sectors()
     store: AppStore = open_cosmos(settings) if settings.uses_cosmos else MemoryStore()
-    bookings = BookingService(store, store, rules_for=lambda name: sectors[name].rules())
+    bookings = BookingService(
+        store, store, rules_for=lambda name: sectors[name].rules(), sector_names=tuple(sectors)
+    )
     calendar = CalendarSync(settings, store, bookings, sectors)
+    bookings.refresh = calendar.refresh
     return Data(store, bookings, sectors, calendar, defaults=dict(sectors))
 
 

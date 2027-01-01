@@ -104,7 +104,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             settings = get_settings()
         except ConfigError as error:
             sys.exit(str(error))
-        configure_logging(settings.secret_values())
+        configure_logging(
+            settings.secret_values(), readable=settings.app_env is not AppEnv.PRODUCTION
+        )
 
     production = settings.app_env is AppEnv.PRODUCTION
     app = FastAPI(

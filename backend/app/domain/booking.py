@@ -4,9 +4,12 @@ Every write takes an idempotency key, so a retry cannot book twice. The service 
 judge whether the customer agreed: the conversation code must only call it after a clear "yes".
 """
 
-from collections.abc import Callable
+import asyncio
+import logging
+from collections.abc import Awaitable, Callable, Collection
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, time, timedelta
+from zoneinfo import ZoneInfo
 
 from app.domain.appointments import (
     Activity,
@@ -26,10 +29,13 @@ from app.domain.outcomes import (
 )
 from app.domain.scheduling import CallRules, next_call_at
 from app.domain.slots import SEARCH_DAYS, BookingHours, free_slots, lock_ids
-from app.domain.storage import BookingStore
+from app.domain.storage import BookingStore, SlotTaken
 
 # The soonest time the agent offers or accepts.
-MIN_NOTICE = timedelta(hours=3)
+MIN_NOTICE = timedelta(minutes=30)
+# How far ahead the agent books. The calendar is not read further than this.
+logger = logging.getLogger(__name__)
+AHEAD = timedelta(days=60)
 KEYS_KEPT = 30
 
 
@@ -54,12 +60,17 @@ class BookingService:
         optouts: OptOutRegistry,
         *,
         rules_for: Callable[[str], SectorRules],
+        sector_names: Collection[str] = (),
         clock: Callable[[], datetime] = _utc_now,
     ) -> None:
         self._store = store
         self._optouts = optouts
         self._rules_for = rules_for
         self._clock = clock
+        self._sector_names = tuple(sector_names)
+        self._taking = asyncio.Lock()
+        # Reads the connected calendar before the agent says whether a time is free.
+        self.refresh: Callable[[], Awaitable[None]] | None = None
 
     async def create(
         self, appointment: Appointment, *, actor: Actor, key: str, past_ok: bool = False
@@ -275,6 +286,69 @@ class BookingService:
             exclude={current.start_utc},
         )
 
+    def now(self) -> datetime:
+        return self._clock()
+
+    async def is_free(
+        self, sector: str, start: datetime, minutes: int, zone: ZoneInfo, staff_id: str | None
+    ) -> bool:
+        """Whether the agent may book this time."""
+        if not self._rules_for(sector).booking.contains(start, minutes, zone):
+            return False
+        if not self._clock() + MIN_NOTICE <= start <= self._clock() + AHEAD:
+            return False
+        end = start + timedelta(minutes=minutes)
+        taken = await self._taken(sector, staff_id)
+        return not any(begin < end and until > start for begin, until in taken)
+
+    async def is_open(self, sector: str, start: datetime, minutes: int, zone: ZoneInfo) -> bool:
+        """Inside booking hours, whether or not someone has the time."""
+        return self._rules_for(sector).booking.contains(start, minutes, zone)
+
+    async def open_times(
+        self, sector: str, day: date, minutes: int, zone: ZoneInfo, staff_id: str | None
+    ) -> list[datetime]:
+        """The free start times of one day."""
+        now = self._clock()
+        not_before = max(now + MIN_NOTICE, datetime.combine(day, time(), zone))
+        if not_before.astimezone(zone).date() != day or not_before > now + AHEAD:
+            return []
+        found = free_slots(
+            minutes,
+            self._rules_for(sector).booking,
+            zone,
+            busy=await self._taken(sector, staff_id),
+            not_before=not_before,
+        )
+        return [s for s in found if s.date() == day and s <= now + AHEAD]
+
+    async def book(self, appointment: Appointment, customer: Customer, *, key: str) -> Appointment:
+        """A new booking made by the agent. Raises SlotTaken if the time has gone."""
+        async with self._taking:  # a booking with no staff member has no slot locks
+            if not await self.is_free(
+                appointment.sector,
+                appointment.start_utc,
+                appointment.minutes,
+                appointment.zone,
+                appointment.staff_id,
+            ):
+                raise SlotTaken(appointment.id)
+            await self._store.save_customer(customer)
+            return await self.create(appointment, actor=Actor.AGENT, key=key)
+
+    async def _taken(self, sector: str, staff_id: str | None) -> list[tuple[datetime, datetime]]:
+        """Booked periods. One with no staff member, as from the calendar, blocks everyone."""
+        taken = []
+        for name in self._sector_names or (sector,):
+            for item in await self._store.list_appointments(name):
+                if item.status is Status.CANCELLED:
+                    continue
+                if staff_id and item.staff_id and item.staff_id != staff_id:
+                    continue
+                end = item.start_utc + timedelta(minutes=item.minutes)
+                taken.append((item.start_utc, end))
+        return taken
+
     async def _load(self, appointment_id: str) -> Appointment:
         found = await self._store.get_appointment(appointment_id)
         if not found:
@@ -325,4 +399,6 @@ class BookingService:
                 "applied_keys": (*appointment.applied_keys, token)[-KEYS_KEPT:],
             }
         )
-        return await self._store.commit(stamped, take=take or set(), release=release or set())
+        saved = await self._store.commit(stamped, take=take or set(), release=release or set())
+        logger.info("Booking saved by %s: status %s", actor, saved.status)
+        return saved

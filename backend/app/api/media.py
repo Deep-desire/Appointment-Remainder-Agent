@@ -71,8 +71,10 @@ async def _talk(
     call = center.live.get(call_id)
     expected = call.media_token if call else None
     if not call or not expected or not hmac.compare_digest(sent.encode(), expected.encode()):
+        logger.warning("%s: audio stream refused (unknown call or wrong token)", call_id[:13])
         await websocket.close(1008)
         return
+    logger.info("%s: audio stream connected (%s)", call_id[:13], provider)
     call.media_token = None
     if isinstance(call.conversation, AgentConversation):
         line = voice_agent.PhoneLine(websocket, provider, stream_sid)
@@ -106,6 +108,7 @@ async def _carry(
     try:
         if not llm:
             raise voice_agent.VoiceError("the AZURE_OPENAI_ settings are not filled in")
+        logger.info("%s: connecting to Deepgram", call_id[:13])
         async with voice_agent.connect(key.get_secret_value() if key else "") as socket:
             await voice_agent.run_session(
                 socket, line, talk, audio="phone", llm=llm, activity=lambda: center.touch(call_id)

@@ -17,6 +17,7 @@ from app.agent.conversation import Assist, Conversation
 from app.agent.custom import AgentConversation
 from app.agent.inbound import InboundConversation
 from app.agent.intent import Understanding
+from app.core.logging import WORDS
 from app.domain.agents import Agent
 from app.domain.appointments import Appointment, Customer
 from app.domain.booking import BookingError
@@ -30,6 +31,7 @@ from app.workers.call_data import CallData
 from app.workers.scheduler import due_calls
 
 logger = logging.getLogger(__name__)
+words = logging.getLogger(WORDS)
 
 # A call nobody has spoken on for this long is closed.
 IDLE_LIMIT = timedelta(minutes=10)
@@ -174,6 +176,11 @@ class CallCenter:
         now = self._clock()
         call = LiveCall(call_id, conversation, started_at=now, last_activity=now)
         self.live[call_id] = call
+        logger.info(
+            "%s: outgoing call, handled by %s",
+            call_id[:13],
+            f"agent '{agent.name}'" if agent else "the standard script",
+        )
         await conversation.start()
         return call
 
@@ -251,6 +258,12 @@ class CallCenter:
             )
             call = LiveCall(call_id, conversation, started_at=now, last_activity=now)
             self.live[call_id] = call
+            logger.info(
+                "%s: incoming call, %s, handled by %s",
+                call_id[:13],
+                "caller has a booking" if has_booking else "no booking for this caller",
+                f"agent '{agent.name}'" if agent else "the standard script",
+            )
             await conversation.start()
             return call
 
@@ -305,7 +318,10 @@ class CallCenter:
         call = self.get(call_id)
         async with call.lock:
             started = self._clock()
+            words.info("%s: Caller: %s", call_id[:13], text)
             replies = await call.conversation.hear(text)
+            for reply in replies:
+                words.info("%s: Agent: %s", call_id[:13], reply)
             call.last_activity = self._clock()
             call.delays_ms.append(int((call.last_activity - started).total_seconds() * 1000))
             if call.conversation.ended:
@@ -321,7 +337,10 @@ class CallCenter:
         """Hang up. `outcome` is for a call nobody answered, or that reached voicemail."""
         call = self.get(call_id)
         async with call.lock:
+            began = self._clock()
             await self.telephony.hangup(call_id)
+            took = (self._clock() - began).total_seconds()
+            logger.info("%s: telephone line closed in %.1f s", call_id[:13], took)
             result = call.conversation.result()
             if outcome:
                 result = CallResult(outcome=outcome, connected=False)
@@ -331,6 +350,17 @@ class CallCenter:
         if self.live.pop(call.id, None) is None:
             return
         conversation = call.conversation
+        logger.info(
+            "%s: call finished after %d seconds, outcome: %s",
+            call.id[:13],
+            (self._clock() - call.started_at).total_seconds(),
+            result.outcome,
+        )
+        changes = len(getattr(conversation, "actions", ()))
+        if changes:
+            logger.info("%s: %d action(s) taken on this call", call.id[:13], changes)
+        else:
+            logger.info("%s: NOTHING was booked, changed or passed to the team", call.id[:13])
         incoming = conversation.incoming
         phone = conversation.customer.phone
         summary = conversation.follow_up or result.outcome.replace("_", " ").capitalize()

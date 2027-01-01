@@ -162,7 +162,9 @@ async def _practice(websocket: WebSocket, start: dict[str, Any]) -> AgentConvers
 
     zone = ZoneInfo(settings.default_timezone)
     tomorrow = datetime.now(zone).date() + timedelta(days=1)
-    customer = Customer(id="practice", tenant_id=settings.tenant_id, name="Asha Sample")
+    customer = Customer(
+        id="practice", tenant_id=settings.tenant_id, name="Asha Sample", phone="+919000000000"
+    )  # a made-up number, so that booking can be tried
     booking = Appointment(
         id="practice",
         tenant_id=settings.tenant_id,
@@ -182,7 +184,7 @@ async def _practice(websocket: WebSocket, start: dict[str, Any]) -> AgentConvers
         appointment=booking,
         customer=customer,
         sector=sector,
-        bookings=PracticeBookings(booking),
+        bookings=PracticeBookings(booking, data.bookings),
         documents=[],
         agent_name=(await data.business()).agent_name,
         understanding=RulesUnderstanding(),
@@ -206,6 +208,7 @@ async def test_agent(websocket: WebSocket) -> None:
             llm = voice_agent.own_model(websocket.app.state.settings)
             if not llm:
                 raise _Refused("Set the AZURE_OPENAI_ settings in backend/.env and restart.")
+            logger.info("%s: test conversation from the browser", talk.call_id[:13])
             async with voice_agent.connect(key.get_secret_value()) as socket:
                 line = voice_agent.BrowserLine(websocket)
                 await voice_agent.run_session(socket, line, talk, audio="browser", llm=llm)

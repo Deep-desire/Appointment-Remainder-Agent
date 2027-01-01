@@ -111,7 +111,7 @@ async def test_a_stale_copy_cannot_overwrite_a_newer_one() -> None:
 
 @pytest.mark.parametrize(
     "when",
-    [ist(10, 11), ist(6, 9), ist(6, 18, 45), ist(4, 13)],  # Sunday, early, late, too soon
+    [ist(10, 11), ist(6, 9), ist(6, 18, 45), ist(4, 11, 15)],  # Sunday, early, late, too soon
 )
 async def test_the_agent_stays_inside_booking_rules(when: datetime) -> None:
     setup = Setup()
@@ -141,12 +141,12 @@ async def test_cancelling_frees_the_slot_and_is_final() -> None:
         await setup.service.reschedule("a", ist(7, 14), actor=Actor.STAFF, key="k3")
 
 
-async def test_free_times_skip_busy_ones_and_give_three_hours_notice() -> None:
+async def test_free_times_skip_busy_ones_and_give_30_minutes_notice() -> None:
     setup = Setup()
     await setup.book("a", start_utc=ist(6, 14))
     await setup.book("b", start_utc=ist(4, 14))
     free = await setup.service.free_times("a")
-    assert free[0] == ist(4, 14, 30)
+    assert free[0] == ist(4, 11, 30)  # it is 11:00
     assert ist(6, 14) not in free
 
 

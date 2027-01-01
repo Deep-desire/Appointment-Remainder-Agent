@@ -4,7 +4,7 @@ import sys
 
 import pytest
 
-from app.core.logging import RedactingJsonFormatter, configure_logging, redact
+from app.core.logging import WORDS, RedactingJsonFormatter, configure_logging, redact
 
 
 @pytest.mark.parametrize(
@@ -78,3 +78,23 @@ def test_the_voice_library_logs_through_the_same_filter(
     everything = printed.out + printed.err
     assert "private" not in everything
     assert "[phone]" in printed.out and "43210" not in everything
+
+
+@pytest.mark.parametrize("readable", [True, False])
+def test_what_was_said_is_logged_only_in_readable_mode(
+    readable: bool, capsys: pytest.CaptureFixture[str]
+) -> None:
+    root, words = logging.getLogger(), logging.getLogger(WORDS)
+    before = root.handlers[:], root.level, words.level
+    try:
+        configure_logging(["key-123"], readable=readable)
+        words.info("Caller said: fever, call 9876543210, key-123")
+        logging.getLogger("app.api.media").info("Audio stream connected")
+        printed = capsys.readouterr().out
+    finally:
+        root.handlers, root.level = before[0], before[1]
+        words.setLevel(before[2])
+    assert "Audio stream connected" in printed
+    assert ("fever" in printed) is readable
+    assert "9876543210" not in printed and "key-123" not in printed
+    assert printed.startswith("{") is not readable

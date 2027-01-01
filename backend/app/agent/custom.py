@@ -6,21 +6,24 @@ to a question asked after the model asked for that very change.
 """
 
 import re
-from datetime import datetime, timedelta
+import uuid
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from app.agent.conversation import Conversation, Stage
 from app.agent.intent import Intent, is_clear_yes
 from app.agent.speech_text import say_date, say_time
 from app.domain.agents import (
+    BOOK,
     CANCEL,
     CONFIRM,
     FAQS,
     RESCHEDULE,
     Agent,
 )
-from app.domain.appointments import Actor, Appointment
-from app.domain.booking import BookingError
+from app.domain.appointments import Actor, Appointment, Customer, staff_key
+from app.domain.booking import AHEAD, MIN_NOTICE, BookingError, BookingService
 from app.domain.outcomes import CallResult, Outcome
 from app.domain.slots import offer_two
 from app.domain.storage import Conflict, SlotTaken
@@ -30,6 +33,25 @@ _REASON: dict[str, Any] = {
     "type": "object",
     "properties": {"reason": {"type": "string", "description": "In a few words."}},
 }
+
+
+def _when(**more: str) -> dict[str, Any]:
+    fields = {
+        **more,
+        "date": "YYYY-MM-DD",
+        "time": "HH:MM, 24-hour clock",
+        "doctor": "Only if they asked for someone.",
+    }
+    return {
+        "type": "object",
+        "properties": {n: {"type": "string", "description": d} for n, d in fields.items()},
+        "required": [n for n in fields if n != "doctor"],
+    }
+
+
+_NEW = ("check_time", "book_appointment")
+REREAD_AFTER = timedelta(seconds=60)
+MAX_NEW = 2  # bookings one call may make
 _TOOLS: tuple[tuple[str, str, dict[str, Any]], ...] = (
     (
         "verify_customer",
@@ -48,6 +70,16 @@ _TOOLS: tuple[tuple[str, str, dict[str, Any]], ...] = (
         },
     ),
     ("cancel_appointment", "Cancel the booking.", _REASON),
+    (
+        "check_time",
+        "See whether a time is free for a new appointment. Gives other times if not.",
+        _when(),
+    ),
+    (
+        "book_appointment",
+        "Book a new appointment. Use check_time first.",
+        _when(name="The patient's or customer's full name.", reason="Why, in a few words."),
+    ),
     ("request_callback", "Ask the team to call the person back.", _REASON),
     ("end_call", "End the call, after the person has nothing more to say.", _NOTHING),
 )
@@ -55,6 +87,7 @@ _UNKNOWN_CALLER = {
     "en-IN": "Thank you for calling {business}. How can I help you?",
     "hi-IN": "{business} में फ़ोन करने के लिए धन्यवाद। मैं आपकी क्या मदद कर सकता हूँ?",
 }
+_CALL_BACK = "Incoming call: please call back"
 _CHANGES = ("confirm_appointment", "reschedule_appointment", "cancel_appointment")
 # A booking tool exists only while its capability is switched on.
 _NEEDS = {
@@ -62,6 +95,8 @@ _NEEDS = {
     "find_free_times": RESCHEDULE,
     "reschedule_appointment": RESCHEDULE,
     "cancel_appointment": CANCEL,
+    "check_time": BOOK,
+    "book_appointment": BOOK,
 }
 MAX_PROMPT = 25_000  # what Deepgram accepts for its own models
 
@@ -88,6 +123,11 @@ Rules that override everything above:
   result tells you what to ask. After they answer, call the same tool again with the same values.
 - Never say something was confirmed, moved or cancelled unless a tool result says so.
 - Do not give medical, legal or financial advice.
+- Never say the same sentence twice. Once you have asked something, wait. If the person stopped
+  half way, let them finish or ask only for the missing part.
+- Acknowledge what they said in a few words, then ask for one thing only. Do not ask again for
+  something they have already told you.
+- Give names and reasons to tools in English letters.
 """
 
 
@@ -104,8 +144,11 @@ class AgentConversation(Conversation):
         self._last = ""  # the customer's latest words
         self._pending: tuple[str, int] | None = None  # change asked for, and at which turn
         self._asked = False  # the agent has put a question since then
+        self._new = 0  # appointments booked in this call
+        self._asked_to_book = False
+        self._read_at: datetime | None = None  # last read of the calendar in this call
         if incoming and not has_booking:
-            self.follow_up = "Incoming call: please call back"
+            self.follow_up = _CALL_BACK
 
     # Words
 
@@ -204,20 +247,44 @@ class AgentConversation(Conversation):
         if self.identity_ok:
             parts.append(self._facts())
         elif self.has_booking:
+            other = (
+                "you may still book a new appointment for them under their own name, but say "
+                "nothing about this booking."
+                if self._allowed("book_appointment")
+                else "use request_callback."
+            )
             parts.append(
                 f"First make sure you are speaking with {self.customer.name}. Tell nothing about "
                 "any booking until verify_customer gives you the details. If it is someone else, "
-                "use request_callback."
+                f"{other}"
             )
         else:
             parts.append("We do not know this caller. There is no booking you can see or change.")
         if self.agent.never:
             parts.append("\n".join(f"- {line}" for line in self.agent.never))
         parts.append(_RULES)
+        if self._allowed("book_appointment"):
+            today = self._bookings.now().astimezone(self.appointment.zone)
+            parts.append(
+                f"Today is {say_date(today, self.appointment.zone, 'en-IN')} {today.year}.\n"
+                "You can book new appointments yourself, whatever is said above about passing "
+                "them to the team. Ask for their name, the reason, the date and the time. Use "
+                "check_time, then book_appointment. Never say whether a time is free without "
+                "check_time, and never say who else has booked. The caller is told "
+                "automatically to wait while you check, so do not say it yourself. If a check is "
+                "cancelled or interrupted, run it again; "
+                "that is no reason to pass to the team. "
+                "When a time is free and you have their name and reason, call "
+                "book_appointment straight away and ask only the question it gives. Do not "
+                "first ask whether to book. Wanting a new appointment is never a reason for "
+                "request_callback: you book it yourself."
+            )
         fixed = "\n\n".join(parts)
         return f"{self._written()[: MAX_PROMPT - len(fixed) - 2]}\n\n{fixed}"
 
     def _allowed(self, name: str) -> bool:
+        if name in _NEW and not self.incoming:
+            return False
         return name not in _NEEDS or _NEEDS[name] in self.agent.capabilities
 
     def tools(self) -> list[dict[str, Any]]:
@@ -241,6 +308,8 @@ class AgentConversation(Conversation):
             if who != "agent" or text not in before:
                 self.transcript.append(("agent", text))
             self._asked = self._asked or "?" in text
+            if "?" in text and ("book" in text.casefold() or "बुक" in text):
+                self._asked_to_book = True
             return None
         self._turn += 1
         self._last = text
@@ -271,6 +340,15 @@ class AgentConversation(Conversation):
             self.outcome = self._done or Outcome.CALLBACK_NEEDED
             self.actions.append("Asked the team to call back")
             return "The team will call them back. Tell them, then say goodbye."
+        if name in _NEW:
+            if not self._allowed(name):
+                return "You are not allowed to do that. Offer a call back from the team."
+            try:
+                return await self._new_booking(name, args)
+            except SlotTaken:
+                return "That time has just been booked. Use check_time for another."
+            except (Conflict, BookingError) as error:
+                return f"That could not be done: {error} Use request_callback."
         if not self.has_booking:
             return "There is no booking for this caller."
         if name == "verify_customer":
@@ -293,6 +371,116 @@ class AgentConversation(Conversation):
             return f"That could not be done: {error}. Use find_free_times again."
         return "There is no such tool."
 
+    def _staff(self, asked: str) -> str | None:
+        """The staff member meant, "" for a name we do not have, None if none is needed."""
+        names = self.sector.staff
+        wanted = staff_key(re.sub(r"(?i)^\s*(doctor|dr)\b\.?", "", asked))
+        if not wanted:
+            return names[0] if len(names) == 1 else None
+        if not names:
+            return asked.strip()[:80]
+        return next((n for n in names if staff_key(n) == wanted), "")
+
+    async def _new_booking(self, name: str, args: dict[str, Any]) -> str:
+        zone = self.appointment.zone
+        try:
+            start = datetime.fromisoformat(f"{args.get('date')}T{args.get('time')}")
+        except ValueError:
+            return "Give the date as YYYY-MM-DD and the time as HH:MM."
+        start = start.replace(tzinfo=zone)
+        staff = self._staff(str(args.get("doctor") or ""))
+        if staff == "":
+            return f"There is nobody of that name. We have: {', '.join(self.sector.staff)}."
+        free = f"free:{start}:{staff}"
+        # The yes has come and this call may write, so the calendar is read afresh. Just to ask,
+        # a read from the last minute will do.
+        deciding = self._pending is not None and self._pending[1] == self._turn - 1
+        recent = self._read_at and self._bookings.now() - self._read_at < REREAD_AFTER
+        if self._bookings.refresh and (name == "check_time" or deciding or not recent):
+            await self._bookings.refresh()
+            self._read_at = self._bookings.now()
+        sector = self.sector.sector
+        minutes = self.sector.services[0].minutes if self.sector.services else 30
+        who = staff_key(staff)
+        if not await self._bookings.is_free(sector, start, minutes, zone, who):
+            return await self._instead(start, minutes, who)
+        when = f"{say_date(start, zone, self.language)} at {say_time(start, zone, self.language)}"
+        if name == "check_time":
+            self._pending = (free, self._turn)
+            self._asked = self._asked_to_book = False
+            return f"{when} is free."
+        person = str(args.get("name") or "").strip()[:120]
+        reason = str(args.get("reason") or "").strip()[:120]
+        if not person or not reason:
+            return "First ask for their name and why they are coming."
+        if not self.customer.phone:
+            return "Their number is hidden, so nothing can be booked. Use request_callback."
+        if self._new >= MAX_NEW:
+            return "No more can be booked in this call. Use request_callback."
+        # A yes to the agent's own "shall I book it?", asked after the time was found free.
+        offered = self._pending is not None and self._pending[0] == free and self._asked_to_book
+        change = free if offered else f"book:{start}:{staff}:{person.casefold()}"
+        if not self._agreed(change):
+            return (
+                f"Not done yet. Ask them once: shall I book {person} on {when}? "
+                "After they answer, call this tool again."
+            )
+        customer = self.customer
+        if not customer.id or customer.name.casefold() != person.casefold():
+            customer = Customer(
+                id=f"cus_{uuid.uuid4().hex[:20]}",
+                tenant_id=self.appointment.tenant_id,
+                name=person,
+                phone=self.customer.phone,
+            )
+        item = Appointment(
+            id=f"apt_{uuid.uuid4().hex[:20]}",
+            tenant_id=self.appointment.tenant_id,
+            sector=sector,
+            customer_id=customer.id,
+            staff_id=who,
+            staff_name=staff,
+            service=reason,
+            start_utc=start,
+            time_zone=self.appointment.time_zone,
+            minutes=minutes,
+        )
+        await self._bookings.book(item, customer, key=f"{self.call_id}:{self._new}")
+        self._new += 1
+        if not self.has_booking:
+            self.customer = customer  # so that the call history has their name
+            if self.follow_up == _CALL_BACK:
+                self.follow_up = None
+        self.actions.append(f"Booked {person} on {when}")
+        return f"Done: booked on {when}."
+
+    async def _instead(self, start: datetime, minutes: int, staff_id: str | None) -> str:
+        """Why a time cannot be booked, with the nearest ones that can."""
+        zone = start.tzinfo
+        assert isinstance(zone, ZoneInfo)  # noqa: S101
+        now = self._bookings.now()
+        if start < now + MIN_NOTICE:
+            notice = MIN_NOTICE.seconds // 60
+            why = f"That time is too soon: we need {notice} minutes' notice."
+        elif start > now + AHEAD:
+            return f"Bookings are only taken up to {AHEAD.days} days ahead."
+        elif await self._bookings.is_open(self.sector.sector, start, minutes, zone):
+            why = "That time is already booked."
+        else:
+            why = "We are not open then."
+        day = start.date()
+        for offset in range(8):
+            other = day + timedelta(days=offset)
+            free = await self._bookings.open_times(
+                self.sector.sector, other, minutes, zone, staff_id
+            )
+            if free:
+                near = sorted(sorted(free, key=lambda s: abs(s - start))[:3])
+                times = ", ".join(say_time(s, zone, self.language) for s in near)
+                full = "" if other == day else " Nothing is left on the day they asked for."
+                return f"{why}{full} Free on {say_date(near[0], zone, self.language)}: {times}."
+        return f"{why} There is nothing free in the week after. Use request_callback."
+
     async def _free(self) -> str:
         free = await self._bookings.free_times(self.appointment.id)
         self._offered = offer_two(free, skip=self._seen)
@@ -313,7 +501,7 @@ class AgentConversation(Conversation):
             self._pending = None
             return True
         self._pending = (change, self._turn)
-        self._asked = False
+        self._asked = self._asked_to_book = False
         return False
 
     async def _change(self, name: str, args: dict[str, Any]) -> str:
@@ -366,7 +554,7 @@ class AgentConversation(Conversation):
     def result(self) -> CallResult:
         if not self.incoming:
             return super().result()
-        outcome = self.outcome or self._done
+        outcome = self.outcome or self._done or (Outcome.CONFIRMED if self._new else None)
         if not outcome:
             outcome = Outcome.CALLBACK_NEEDED if self.follow_up else Outcome.FAILED
         return CallResult(outcome=outcome, follow_up_reason=self.follow_up)
@@ -382,8 +570,36 @@ class AgentConversation(Conversation):
 class PracticeBookings:
     """Stands in for the booking service in a test conversation: nothing is saved."""
 
-    def __init__(self, appointment: Appointment) -> None:
+    def __init__(self, appointment: Appointment, real: BookingService | None = None) -> None:
         self._item = appointment
+        # Free times are read from the real bookings; nothing is written to them.
+        self._real = real
+        self.refresh = real.refresh if real else None
+
+    def now(self) -> datetime:
+        return self._real.now() if self._real else datetime.now(UTC)
+
+    async def is_free(
+        self, sector: str, start: datetime, minutes: int, zone: ZoneInfo, staff_id: str | None
+    ) -> bool:
+        if not self._real:
+            return False
+        return await self._real.is_free(sector, start, minutes, zone, staff_id)
+
+    async def is_open(self, sector: str, start: datetime, minutes: int, zone: ZoneInfo) -> bool:
+        if not self._real:
+            return False
+        return await self._real.is_open(sector, start, minutes, zone)
+
+    async def open_times(
+        self, sector: str, day: date, minutes: int, zone: ZoneInfo, staff_id: str | None
+    ) -> list[datetime]:
+        if not self._real:
+            return []
+        return await self._real.open_times(sector, day, minutes, zone, staff_id)
+
+    async def book(self, appointment: Appointment, customer: Customer, *, key: str) -> Appointment:
+        return appointment
 
     async def confirm(self, ident: str, **_: Any) -> Appointment:
         return self._item
